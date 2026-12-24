@@ -39,7 +39,8 @@
   });
   let spriteBank = GameAssets.loadTargets(CFG);
 
-  function reloadAssets() {
+  function reloadAssets(freshTheme = false) {
+    if (freshTheme && GameAssets.randomizeSession) GameAssets.randomizeSession();
     panoHolder = GameAssets.loadPano(CFG, viewMode, () => {
       if (glState && glState.upload) glState.upload();
     });
@@ -350,9 +351,10 @@
     });
     window.addEventListener('pointermove', e => {
       if (!isDown) return;
+      const sens = innerWidth <= 900 ? 1.44 : 1.15;
       const maxX = W / 2 - 32, maxY = H / 2 - 42;
-      aimX = Math.max(-maxX, Math.min(maxX, aimX + (e.clientX - px) * 1.15));
-      aimY = Math.max(-maxY, Math.min(maxY, aimY + (e.clientY - py) * 1.15));
+      aimX = Math.max(-maxX, Math.min(maxX, aimX + (e.clientX - px) * sens));
+      aimY = Math.max(-maxY, Math.min(maxY, aimY + (e.clientY - py) * sens));
       px = e.clientX; py = e.clientY;
     });
     window.addEventListener('pointerup', () => { isDown = false; document.body.style.cursor = ''; });
@@ -374,6 +376,7 @@
 
   function startGame() {
     lockMaxSheet();
+    reloadAssets(true);
     score = 0; combo = 1; timeLeft = CFG.roundTime; ammo = CFG.maxAmmo; reloading = false;
     survivalElapsed = 0; hitFlashTimer = 0; bossBonusScore = 0;
     lon = 0; lat = 0; aimX = 0; aimY = 0;
@@ -427,11 +430,18 @@
     const baseSz = (isBoss ? 124 : (type === 'clock' ? 78 : 92)) * (u.targetScale || 1);
     const spd = lvl.speedMult * (diff.speedMult || 1) * (0.85 + skill * 0.15) * (isBoss ? 0.9 : 1);
 
+    const lvlRank = isSurvival() ? 3 : ((save.diff || 0) * 5 + (save.selLvl || 1));
+    const waveAmp = lvlRank >= 2 ? Math.min(22, 6 + lvlRank * 1.4) : 0;
+    const waveFreq = 2.2 + Math.random() * 1.6;
+    const phase = Math.random() * Math.PI * 2;
+    const jukeCd = lvlRank >= 4 ? (2.6 - Math.min(1.2, lvlRank * 0.08)) : 99;
+
     if (viewMode === '2d') {
       targets.push({
         lon: -68 + Math.random() * 136, lat: -24 + Math.random() * 48,
         type, isBoss, hits: 0, fading: false, spr: sprHolder, hp: maxHp, maxHp, hitFlash: 0, scale: 0.05, size: baseSz,
-        vLon: (Math.random() - 0.5) * 48 * spd, vLat: (Math.random() - 0.5) * 24 * spd, life: isBoss ? 999 : 6.5
+        vLon: (Math.random() - 0.5) * 48 * spd, vLat: (Math.random() - 0.5) * 24 * spd,
+        waveAmp, waveFreq, phase, jukeCd, life: isBoss ? 999 : 8.8
       });
       return;
     }
@@ -442,7 +452,8 @@
     targets.push({
       lon: tLon, lat: tLat, type, isBoss, hits: 0, fading: false, spr: sprHolder, hp: maxHp, maxHp, hitFlash: 0,
       scale: 0.05, size: baseSz,
-      vLon: dir * (20 + Math.random() * 10) * spd, vLat: (Math.random() - 0.5) * 10 * spd, life: isBoss ? 999 : 8.5
+      vLon: dir * (20 + Math.random() * 10) * spd, vLat: (Math.random() - 0.5) * 10 * spd,
+      waveAmp, waveFreq, phase, jukeCd, life: isBoss ? 999 : 11.5
     });
   }
 
@@ -785,14 +796,24 @@
         } else {
           t.scale = Math.min(1, t.scale + dt * 1.4);
         }
+        t.phase = (t.phase || 0) + (t.waveFreq || 2.5) * dt;
+        const waveVy = t.waveAmp ? Math.cos(t.phase) * t.waveAmp : 0;
+        if (t.jukeCd && t.jukeCd < 50) {
+          t.jukeCd -= dt;
+          if (t.jukeCd <= 0) {
+            t.vLon = -t.vLon * (0.95 + Math.random() * 0.25);
+            t.vLat = (Math.random() - 0.5) * 26;
+            t.jukeCd = 2.2 + Math.random() * 1.4;
+          }
+        }
         if (viewMode === '2d') {
           t.lon += t.vLon * dt;
-          t.lat += t.vLat * dt;
+          t.lat += (t.vLat + waveVy) * dt;
           if (t.lon < -72 || t.lon > 72) t.vLon *= -1;
-          if (t.lat < -26 || t.lat > 26) t.vLat *= -1;
+          if (t.lat < -26 || t.lat > 26) { t.vLat *= -1; t.lat = Math.max(-26, Math.min(26, t.lat)); }
         } else {
           t.lon = normLon(t.lon + t.vLon * dt);
-          t.lat = Math.max(-35, Math.min(35, t.lat + t.vLat * dt));
+          t.lat = Math.max(-35, Math.min(35, t.lat + (t.vLat + waveVy) * dt));
         }
       }
 

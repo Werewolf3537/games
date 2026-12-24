@@ -17,10 +17,12 @@
   </script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, sans-serif; }
-    body {
-      min-height: 100vh; background: radial-gradient(circle at top, #1f0c47 0%, #070212 100%);
+    html, body {
+      position: fixed; inset: 0; width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none;
+      background: radial-gradient(circle at top, #1f0c47 0%, #070212 100%);
       color: #fff; padding: 20px 16px; display: flex; flex-direction: column; align-items: center;
     }
+    .grid { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding-bottom: 24px; }
     header { text-align: center; margin-bottom: 22px; }
     h1 { font-size: 24px; color: #00f5d4; letter-spacing: 1px; text-shadow: 0 0 14px rgba(0,245,212,0.5); }
     p.sub { font-size: 13px; color: #cbbde8; margin-top: 4px; }
@@ -69,6 +71,8 @@
     if (wa) {
       wa.ready();
       wa.expand?.();
+      wa.disableVerticalSwipes?.();
+      wa.enableClosingConfirmation?.();
       const user = wa.initDataUnsafe?.user;
       if (user?.first_name) {
         document.getElementById('welcome').textContent = `Привет, ${user.first_name}! Выбери игру:`;

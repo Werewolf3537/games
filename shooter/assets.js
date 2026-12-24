@@ -3,18 +3,21 @@ window.GameAssets = {
   sessionStyle: null,
   sessionTargetSet: null,
 
+  randomizeSession() {
+    const otherStyles = this.STYLES.filter(s => s !== this.sessionStyle);
+    this.sessionStyle = otherStyles[Math.floor(Math.random() * otherStyles.length)];
+    const otherSets = [0, 1, 2].filter(s => s !== this.sessionTargetSet);
+    this.sessionTargetSet = otherSets[Math.floor(Math.random() * otherSets.length)];
+  },
+
   pickStyle(a) {
     if (a?.genStyle && a.genStyle !== 'random' && this.STYLES.includes(a.genStyle)) return a.genStyle;
-    if (!this.sessionStyle) {
-      this.sessionStyle = this.STYLES[Math.floor(Math.random() * this.STYLES.length)];
-    }
+    if (!this.sessionStyle) this.randomizeSession();
     return this.sessionStyle;
   },
 
   pickTargetSet() {
-    if (this.sessionTargetSet === null) {
-      this.sessionTargetSet = Math.floor(Math.random() * 3);
-    }
+    if (this.sessionTargetSet === null) this.randomizeSession();
     return this.sessionTargetSet;
   },
 
@@ -125,7 +128,15 @@ window.GameAssets = {
     const c = document.createElement('canvas');
     c.width = 128; c.height = 128;
     const ctx = c.getContext('2d');
-    const colMap = { matrix: '#00ff66', synthwave: '#ff006e', nebula: '#4cc9f0', toxic: '#ccff00', inferno: '#ff9e00' };
+    // Контрастные цвета целей: на зелёном фоне (matrix/toxic) — ярко-малиновый/голубой, на тёплом — бирюзовый
+    const colMap = {
+      cyber: '#00f5d4',
+      synthwave: '#00f5d4',
+      matrix: '#ff2a6d',
+      nebula: '#ffbe0b',
+      toxic: '#00e5ff',
+      inferno: '#00f5d4'
+    };
     const mainCol = colMap[style] || '#00f5d4';
 
     if (role === 'clock') {
