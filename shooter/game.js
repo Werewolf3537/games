@@ -8,7 +8,7 @@
   let ammo = CFG.maxAmmo, reloading = false, reloadStart = 0, playing = false;
   let viewMode = localStorage.getItem('view_mode') || '3d';
   let lockTarget = null, lockTime = 0, lastFrame = 0, spawnTimer = 0;
-  let shake = 0, emptyBeepCd = 0, hitFlashTimer = 0, survivalElapsed = 0;
+  let shake = 0, emptyBeepCd = 0, hitFlashTimer = 0, survivalElapsed = 0, bossBonusScore = 0;
   let glState = null, challengeGoal = 0;
 
   // Читаем вызов от друга из URL (?challenge=beat_4800) или из start_param MAX
@@ -23,7 +23,7 @@
     name: 'Игрок_' + Math.floor(100 + Math.random() * 899),
     totalXp: 0, wallet: 0, unlockedDiff: 0, diff: 0,
     unlockedByDiff: { 0: 1, 1: 1, 2: 1 },
-    selLvl: 1, survivalUnlocked: false, skillFactor: 1.0,
+    selLvl: 1, survivalUnlocked: false, skillFactor: 1.0, goalBoost: 1.0,
     upg: { dmg: 1, reload: 1, fire: 1 }
   }, JSON.parse(localStorage.getItem('neon_save') || 'null') || {});
   if (!save.unlockedByDiff) {
@@ -31,6 +31,7 @@
     save.unlockedDiff = Math.max(save.unlockedDiff || 0, save.diff || 0);
   }
   if (!save.skillFactor) save.skillFactor = 1.0;
+  if (!save.goalBoost) save.goalBoost = 1.0;
   let onlineTop = [];
   const targets = [], particles = [], popups = [];
   let panoHolder = GameAssets.loadPano(CFG, viewMode, () => {
@@ -116,13 +117,23 @@
     upload();
     glState = { gl, upload, res: gl.getUniformLocation(pr, 'res'), rot: gl.getUniformLocation(pr, 'rot'), tanFov: gl.getUniformLocation(pr, 'tanFov') };
   }
-  function init() {
-    if (window.WebApp) {
-      window.WebApp.ready();
-      const u = window.WebApp.initDataUnsafe?.user;
-      if (u?.id) save.uid = 'max_' + u.id;
-      if (u?.first_name && !localStorage.getItem('neon_name_custom')) save.name = u.first_name;
+  function lockMaxSheet() {
+    const wa = window.WebApp;
+    if (wa) {
+      wa.ready?.();
+      wa.expand?.();
+      wa.disableVerticalSwipes?.();
+      wa.enableClosingConfirmation?.();
     }
+    const trap = $('ios-scroll-trap');
+    if (trap && trap.scrollTop < 1) trap.scrollTop = 2;
+  }
+
+  function init() {
+    lockMaxSheet();
+    const u = window.WebApp?.initDataUnsafe?.user;
+    if (u?.id) save.uid = 'max_' + u.id;
+    if (u?.first_name && !localStorage.getItem('neon_name_custom')) save.name = u.first_name;
     initWebGL(); resize(); setupControls(); setupUI();
     renderMenu(); renderAmmo(); syncLeaderboard(0);
     requestAnimationFrame(loop);
@@ -145,7 +156,10 @@
   function getCurDiff() { return CFG.difficulties[save.diff || 0] || CFG.difficulties[0]; }
   function getReloadMs() { return Math.max(650, CFG.baseReloadMs - (save.upg.reload - 1) * 240); }
   function getLockMs() { return Math.max(55, CFG.baseLockMs - (save.upg.fire - 1) * 14); }
-  function getGoalScore() { return isSurvival() ? 0 : Math.round(getCurLvl().targetScore * getCurDiff().reqMult); }
+  function getGoalScore() {
+    if (isSurvival()) return 0;
+    return Math.round(getCurLvl().targetScore * getCurDiff().reqMult * (save.goalBoost || 1.0));
+  }
   function updateGoalUI() {
     $('goal-wrap').innerHTML = isSurvival() ? 'Режим: <b>∞ Выживание (+часы)</b>' : `Цель: <b id="goal-score">${getGoalScore()}</b>`;
   }
@@ -196,11 +210,8 @@
         $('result-banner').classList.remove('hidden');
       }
     }
-    const diffColor = diff.color || '#00f5d4';
+    const diffColor = diff.color || '#2ea87e';
     $('menu-card').className = 'card diff-' + diff.id;
-    $('diff-badge').textContent = diff.title;
-    $('diff-badge').style.background = diffColor;
-    $('diff-badge').style.color = diff.id === 1 ? '#fff' : '#070212';
     $('skill-indicator').textContent = `Баланс: ${Math.round((save.skillFactor || 1) * 100)}%`;
     $('player-name').value = save.name;
     $('wallet-pts').textContent = save.wallet;
@@ -209,10 +220,9 @@
     CFG.difficulties.forEach(d => {
       const locked = d.id > (save.unlockedDiff || 0);
       const pill = document.createElement('button');
-      pill.className = 'diff-pill' + (locked ? ' locked' : '') + (d.id === save.diff ? ' active' : '');
+      pill.className = `diff-pill d-${d.id}` + (locked ? ' locked' : '') + (d.id === save.diff ? ' active' : '');
       pill.disabled = locked;
       pill.textContent = (locked ? '🔒 ' : '') + d.title;
-      if (!locked && d.id === save.diff) { pill.style.borderColor = d.color; pill.style.color = d.color; }
       pill.onclick = () => {
         save.diff = d.id;
         if (!isSurvival()) save.selLvl = Math.min(save.selLvl, save.unlockedByDiff[d.id] || 1);
@@ -247,7 +257,7 @@
     const uList = $('upg-list'); uList.innerHTML = '';
     Object.entries(CFG.upgrades).forEach(([key, u]) => {
       const cur = save.upg[key] || 1;
-      const cost = u.baseCost + (cur - 1) * u.stepCost;
+      const cost = Math.round(u.baseCost + u.stepCost * (cur - 1) * (1 + (cur - 1) * 0.45));
       const row = document.createElement('div'); row.className = 'upg-item';
       const isMax = cur >= u.maxLvl;
       row.innerHTML = `<span>${u.name} (Ур.${cur}/${u.maxLvl})</span>`;
@@ -327,8 +337,13 @@
   function setupControls() {
     window.addEventListener('resize', resize);
     cvs.addEventListener('contextmenu', e => e.preventDefault());
+    cvs.addEventListener('touchstart', e => {
+      e.preventDefault();
+      lockMaxSheet();
+    }, { passive: false });
     cvs.addEventListener('pointerdown', e => {
       GameSFX.unlock();
+      lockMaxSheet();
       if (e.button === 2 && playing) { triggerReload(); return; }
       isDown = true; px = e.clientX; py = e.clientY;
       document.body.style.cursor = 'none';
@@ -358,8 +373,9 @@
   }
 
   function startGame() {
+    lockMaxSheet();
     score = 0; combo = 1; timeLeft = CFG.roundTime; ammo = CFG.maxAmmo; reloading = false;
-    survivalElapsed = 0; hitFlashTimer = 0;
+    survivalElapsed = 0; hitFlashTimer = 0; bossBonusScore = 0;
     lon = 0; lat = 0; aimX = 0; aimY = 0;
     targets.length = 0; particles.length = 0; popups.length = 0;
     updateGoalUI();
@@ -407,15 +423,15 @@
     const sprHolder = poolSpr[Math.floor(Math.random() * poolSpr.length)];
 
     const baseHp = Math.max(1, Math.round(lvl.baseHp * diff.hpMult * (0.85 + skill * 0.15)));
-    const maxHp = (type === 'zero' || type === 'clock') ? 1 : (isBoss ? baseHp * 3 : baseHp);
+    const maxHp = (type === 'zero' || type === 'clock') ? 1 : (isBoss ? baseHp * 6 : baseHp);
     const baseSz = (isBoss ? 124 : (type === 'clock' ? 78 : 92)) * (u.targetScale || 1);
-    const spd = lvl.speedMult * (diff.speedMult || 1) * (0.85 + skill * 0.15) * (isBoss ? 0.85 : 1);
+    const spd = lvl.speedMult * (diff.speedMult || 1) * (0.85 + skill * 0.15) * (isBoss ? 0.9 : 1);
 
     if (viewMode === '2d') {
       targets.push({
         lon: -68 + Math.random() * 136, lat: -24 + Math.random() * 48,
-        type, isBoss, spr: sprHolder, hp: maxHp, maxHp, hitFlash: 0, scale: 0.05, size: baseSz,
-        vLon: (Math.random() - 0.5) * 48 * spd, vLat: (Math.random() - 0.5) * 24 * spd, life: isBoss ? 11.0 : 6.5
+        type, isBoss, hits: 0, fading: false, spr: sprHolder, hp: maxHp, maxHp, hitFlash: 0, scale: 0.05, size: baseSz,
+        vLon: (Math.random() - 0.5) * 48 * spd, vLat: (Math.random() - 0.5) * 24 * spd, life: isBoss ? 999 : 6.5
       });
       return;
     }
@@ -424,9 +440,9 @@
     const tLat = -22 + Math.random() * 48;
     const dir = Math.random() < 0.5 ? -1 : 1;
     targets.push({
-      lon: tLon, lat: tLat, type, isBoss, spr: sprHolder, hp: maxHp, maxHp, hitFlash: 0,
+      lon: tLon, lat: tLat, type, isBoss, hits: 0, fading: false, spr: sprHolder, hp: maxHp, maxHp, hitFlash: 0,
       scale: 0.05, size: baseSz,
-      vLon: dir * (20 + Math.random() * 10) * spd, vLat: (Math.random() - 0.5) * 10 * spd, life: isBoss ? 13.0 : 8.5
+      vLon: dir * (20 + Math.random() * 10) * spd, vLat: (Math.random() - 0.5) * 10 * spd, life: isBoss ? 999 : 8.5
     });
   }
 
@@ -452,10 +468,21 @@
       return;
     }
 
-    t.hp -= dmg; t.hitFlash = 0.16;
+    t.hp -= dmg; t.hitFlash = 0.16; t.hits = (t.hits || 0) + 1;
     if (t.hp > 0) {
       GameSFX.shoot(combo);
-      popups.push({ lon: t.lon, lat: t.lat, text: `-${dmg} HP`, col: '#00ff66', life: 0.75 });
+      if (t.isBoss && t.hits % 3 === 0) {
+        const dash = viewMode === '2d' ? 22 : 28;
+        t.lon = viewMode === '2d'
+          ? Math.max(-64, Math.min(64, t.lon + (Math.random() < 0.5 ? -dash : dash)))
+          : normLon(t.lon + (Math.random() < 0.5 ? -dash : dash));
+        t.lat = Math.max(-24, Math.min(24, t.lat + (Math.random() < 0.5 ? -12 : 12)));
+        t.vLon = -t.vLon * 1.15;
+        t.vLat = (Math.random() - 0.5) * 32;
+        popups.push({ lon: t.lon, lat: t.lat, text: 'РЫВОК!', col: '#ffbe0b', life: 0.75 });
+      } else {
+        popups.push({ lon: t.lon, lat: t.lat, text: `-${dmg} HP`, col: '#00ff66', life: 0.75 });
+      }
       return;
     }
 
@@ -463,6 +490,7 @@
     const basePts = t.type === 'clock' ? 12 : (5 * t.maxHp * (t.isBoss ? 3 : 1));
     const pts = Math.max(1, Math.round(basePts * (1 + (combo - 1) * 0.25) * mult));
     score += pts; combo = Math.min(8, combo + 1);
+    if (t.isBoss) bossBonusScore += pts;
 
     if (t.type === 'clock') {
       timeLeft = Math.min(CFG.roundTime + 20, timeLeft + 4); GameSFX.bonus();
@@ -486,16 +514,21 @@
     let msg = `Заработано: <b>+${score}</b> оч. (в рейтинг и кошелёк).<br>`;
 
     if (!isSurvival() && goal > 0) {
-      const ratio = score / goal;
+      const cleanScore = Math.max(0, score - bossBonusScore);
+      const ratio = cleanScore / goal;
       let sf = save.skillFactor || 1.0;
-      if (ratio >= 1.45) {
-        sf = Math.min(1.65, +(sf + 0.12).toFixed(2));
-        msg += `⚡ Высокий темп! Адаптивный баланс повышен до <b>${Math.round(sf * 100)}%</b>.<br>`;
+      let gb = save.goalBoost || 1.0;
+      if (ratio >= 1.35) {
+        sf = Math.min(1.85, +(sf + 0.14).toFixed(2));
+        gb = Math.min(2.5, +(gb + Math.min(0.35, (ratio - 1.25) * 0.25)).toFixed(2));
+        msg += `⚡ Высокий темп (без учёта босса: ${cleanScore})! Сложность <b>${Math.round(sf * 100)}%</b>, планка целей повышена.<br>`;
       } else if (ratio < 0.85) {
         sf = Math.max(0.75, +(sf - 0.08).toFixed(2));
-        msg += `🛡 Баланс снижен до <b>${Math.round(sf * 100)}%</b>.<br>`;
+        gb = Math.max(0.85, +(gb - 0.08).toFixed(2));
+        msg += `🛡 Баланс скорректирован до <b>${Math.round(sf * 100)}%</b>.<br>`;
       }
       save.skillFactor = sf;
+      save.goalBoost = gb;
     }
 
     if (isSurvival()) {
@@ -742,7 +775,16 @@
 
       for (let i = targets.length - 1; i >= 0; i--) {
         const t = targets[i];
-        t.life -= dt; t.scale = Math.min(1, t.scale + dt * 1.4);
+        if (!t.isBoss) {
+          t.life -= dt;
+          if (t.life <= 0) t.fading = true;
+        }
+        if (t.fading) {
+          t.scale -= dt * 1.8;
+          if (t.scale <= 0.04) { targets.splice(i, 1); continue; }
+        } else {
+          t.scale = Math.min(1, t.scale + dt * 1.4);
+        }
         if (viewMode === '2d') {
           t.lon += t.vLon * dt;
           t.lat += t.vLat * dt;
@@ -752,7 +794,6 @@
           t.lon = normLon(t.lon + t.vLon * dt);
           t.lat = Math.max(-35, Math.min(35, t.lat + t.vLat * dt));
         }
-        if (t.life <= 0) targets.splice(i, 1);
       }
 
       if (hovered && !reloading && ammo > 0) {

@@ -3,15 +3,16 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-  <title>NEON SPIRIT 360</title>
+  <title>SHOOTER</title>
   <link rel="icon" type="image/png" href="img/favicon.png">
-  <meta property="og:title" content="NEON SPIRIT 360">
+  <meta property="og:title" content="SHOOTER">
   <meta property="og:description" content="Сбивай неоновых духов на 360°, собирай часы и побей мой рекорд!">
   <meta property="og:image" content="https://games.wolf-studio.ru/shooter/img/logo.png">
   <script src="https://max.ru/js/max-web-app.js"></script>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <div id="ios-scroll-trap"><div id="ios-scroll-spacer"></div></div>
   <canvas id="gl-canvas"></canvas>
   <canvas id="game-canvas"></canvas>
 
@@ -44,7 +45,7 @@
   <!-- Нижняя обойма -->
   <div id="ammo-box" class="pos-right" title="Нажмите или ПКМ/Пробел">
     <div id="reload-bar"></div>
-    <div id="ammo-count">8 / 8</div>
+    <div id="ammo-count">9 / 9</div>
     <div id="ammo-slots"></div>
   </div>
 
@@ -53,7 +54,6 @@
     <div class="card" id="menu-card">
       <div class="card-head">
         <h1 id="modal-title">NEON SPIRIT 360</h1>
-        <span id="diff-badge" class="badge">I. НЕОН</span>
       </div>
 
       <div id="result-banner" class="result-box hidden"></div>

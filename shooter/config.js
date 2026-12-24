@@ -1,6 +1,6 @@
 window.DEFAULT_CONFIG = {
   "gameTitle": "SHOOTER",
-  "gameDesc": "Сбивай духов в 2D или 3D, собирай часы и поставь рекорд!",
+  "gameDesc": "Сбивай духов в 2D или 3D, пройди 3 уровня сложности, поставь рекорд!",
   "siteUrl": "https://games.wolf-studio.ru",
   "leaderboardUrl": "https://functions.yandexcloud.net/d4e8ct9do3ofenu2cg1p",
   "maxBot": {
@@ -93,8 +93,8 @@ window.DEFAULT_CONFIG = {
       {
         "id": "bot_1",
         "name": "CyberHunter",
-        "minScore": 1600,
-        "maxScore": 3200
+        "minScore": 1264,
+        "maxScore": 4523
       }
     ]
   },

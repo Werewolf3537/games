@@ -1,6 +1,8 @@
 :root { --accent: #00f5d4; --ch-size: 58px; --timer-size: 74px; --score-size: 52px; --ammo-scale: 1; }
 * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
-body, html { width: 100%; height: 100%; overflow: hidden; background: #070212; font-family: system-ui, sans-serif; color: #fff; touch-action: none; }
+html, body { position: fixed; inset: 0; width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none; background: #070212; font-family: system-ui, sans-serif; color: #fff; touch-action: none; }
+#ios-scroll-trap { position: fixed; inset: 0; overflow-y: scroll; -webkit-overflow-scrolling: touch; overscroll-behavior: none; z-index: 0; opacity: 0; pointer-events: none; }
+#ios-scroll-spacer { height: calc(100% + 4px); }
 #gl-canvas, #game-canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 #gl-canvas { z-index: 1; pointer-events: none; }
 #game-canvas { z-index: 2; }
@@ -91,14 +93,16 @@ body, html { width: 100%; height: 100%; overflow: hidden; background: #070212; f
 .player-row input { flex: 1; background: #1d0e3d; border: 1px solid #4c268f; border-radius: 8px; padding: 8px 10px; color: #fff; font-weight: 700; font-size: 13px; }
 .wallet { background: #24114a; padding: 8px 10px; border-radius: 8px; font-size: 12px; color: #ffbe0b; white-space: nowrap; }
 .settings-block { margin-bottom: 10px; font-size: 11px; color: #a899c9; }
-.card.diff-1 { border-color: #ff2a85; box-shadow: 0 0 24px rgba(255, 42, 133, 0.28); }
-.card.diff-2 { border-color: #ffbe0b; box-shadow: 0 0 28px rgba(255, 190, 11, 0.32); }
+.card.diff-1 { border-color: #b8621b; box-shadow: 0 0 22px rgba(217, 119, 36, 0.22); }
+.card.diff-2 { border-color: #a62b40; box-shadow: 0 0 24px rgba(201, 54, 79, 0.25); }
 .row-between { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
 .skill-pill { background: #1e103b; border: 1px solid #472485; color: #cbbde8; padding: 2px 7px; border-radius: 6px; font-size: 10px; font-weight: 700; }
-.diff-track { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-top: 5px; }
-.diff-pill { padding: 7px 4px; border-radius: 8px; text-align: center; font-size: 11px; font-weight: 800; border: 1px solid #3c1e70; background: #1b0e38; color: #fff; cursor: pointer; }
-.diff-pill.locked { background: #1b1b24; border-color: #2f2f3d; color: #6e6e80; cursor: not-allowed; }
-.diff-pill.active { box-shadow: 0 0 12px rgba(255,255,255,0.18); }
+.diff-track { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 5px; }
+.diff-pill { padding: 8px 4px; border-radius: 8px; text-align: center; font-size: 11px; font-weight: 800; border: 1px solid #3c1e70; background: #1b0e38; color: #cfc5e6; cursor: pointer; transition: 0.15s; }
+.diff-pill.locked { background: #191922; border-color: #2b2b36; color: #636375; cursor: not-allowed; }
+.diff-pill.active.d-0 { background: #1b5c45; border-color: #36b385; color: #f2fff9; }
+.diff-pill.active.d-1 { background: #854612; border-color: #e08234; color: #fff8f0; }
+.diff-pill.active.d-2 { background: #781c2c; border-color: #d9435c; color: #fff2f4; }
 .lvl-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-top: 5px; }
 .lvl-grid button { padding: 7px 4px; border-radius: 8px; border: 1px solid #3c1e70; background: #1d0e3d; color: #fff; font-weight: 800; font-size: 11px; cursor: pointer; line-height: 1.2; }
 .lvl-grid button small { display: block; font-size: 9px; opacity: 0.78; margin-top: 2px; }
