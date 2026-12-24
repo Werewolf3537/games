@@ -1,10 +1,10 @@
 window.DEFAULT_CONFIG = {
-  "gameTitle": "NEON SPIRIT 360",
+  "gameTitle": "SHOOTER",
   "gameDesc": "Сбивай духов в 2D или 3D, собирай часы и поставь рекорд!",
   "siteUrl": "https://games.wolf-studio.ru",
   "leaderboardUrl": "https://functions.yandexcloud.net/d4e8ct9do3ofenu2cg1p",
   "maxBot": {
-    "botUsername": "Wolf-Games",
+    "botUsername": "se1000009182_1_bot",
     "gameId": "shooter"
   },
   "accentColor": "#00f5d4",
