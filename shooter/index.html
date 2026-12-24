@@ -3,8 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-  <title>Neon Spirit Hunt 360</title>
-  <script src="https://max.ru"></script>
+  <title>NEON SPIRIT 360</title>
+  <link rel="icon" type="image/png" href="img/favicon.png">
+  <meta property="og:title" content="NEON SPIRIT 360">
+  <meta property="og:description" content="Сбивай неоновых духов на 360°, собирай часы и побей мой рекорд!">
+  <meta property="og:image" content="https://games.wolf-studio.ru/shooter/img/logo.png">
+  <script src="https://max.ru/js/max-web-app.js"></script>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -26,7 +30,7 @@
   <div id="hud-top">
     <div class="score-col">
       <div class="stat-val" id="score">0</div>
-      <div class="stat-sub"><span class="stat-mult">x<span id="combo">1</span></span> · Цель: <b id="goal-score">1200</b></div>
+      <div class="stat-sub"><span class="stat-mult">x<span id="combo">1</span></span> · <span id="goal-wrap">Цель: <b id="goal-score">450</b></span></div>
     </div>
 
     <div id="nixie-timer" aria-label="Время">45</div>
@@ -46,7 +50,7 @@
 
   <!-- Главное меню / Итоги / Прокачка / Рейтинг -->
   <div id="overlay" class="modal">
-    <div class="card">
+    <div class="card" id="menu-card">
       <div class="card-head">
         <h1 id="modal-title">NEON SPIRIT 360</h1>
         <span id="diff-badge" class="badge">I. НЕОН</span>
@@ -60,9 +64,18 @@
         <div class="wallet">Очки: <b id="wallet-pts">0</b></div>
       </div>
 
-      <!-- Выбор уровня (1-5) -->
+      <!-- Круги сложности -->
       <div class="settings-block">
-        <label>Выбор уровня (пройди все 5 для нового круга):</label>
+        <div class="row-between">
+          <label>Круг сложности (пройди Ур. 1–5):</label>
+          <span id="skill-indicator" class="skill-pill">Баланс: 100%</span>
+        </div>
+        <div class="diff-track" id="diff-track"></div>
+      </div>
+
+      <!-- Выбор уровня (1-5) + Выживание -->
+      <div class="settings-block">
+        <label>Этапы круга и режим Выживания (после 3 кругов):</label>
         <div class="lvl-grid" id="lvl-grid"></div>
       </div>
 
