@@ -26,7 +26,7 @@ window.DEFAULT_CONFIG = {
     {
       "id": 1,
       "name": "Ур. 1: Переулок",
-      "targetScore": 1200,
+      "targetScore": 200,
       "baseHp": 1,
       "speedMult": 1,
       "zeroChance": 0.14
@@ -34,7 +34,7 @@ window.DEFAULT_CONFIG = {
     {
       "id": 2,
       "name": "Ур. 2: Крыши",
-      "targetScore": 2200,
+      "targetScore": 250,
       "baseHp": 1,
       "speedMult": 1.15,
       "zeroChance": 0.18
@@ -42,7 +42,7 @@ window.DEFAULT_CONFIG = {
     {
       "id": 3,
       "name": "Ур. 3: Рынок",
-      "targetScore": 3400,
+      "targetScore": 300,
       "baseHp": 2,
       "speedMult": 1.25,
       "zeroChance": 0.2
@@ -50,7 +50,7 @@ window.DEFAULT_CONFIG = {
     {
       "id": 4,
       "name": "Ур. 4: Храм",
-      "targetScore": 4800,
+      "targetScore": 350,
       "baseHp": 2,
       "speedMult": 1.38,
       "zeroChance": 0.22
@@ -58,7 +58,7 @@ window.DEFAULT_CONFIG = {
     {
       "id": 5,
       "name": "Ур. 5: Цитадель",
-      "targetScore": 6500,
+      "targetScore": 400,
       "baseHp": 3,
       "speedMult": 1.5,
       "zeroChance": 0.25
@@ -88,7 +88,7 @@ window.DEFAULT_CONFIG = {
     }
   ],
   "bots": {
-    "runsPerDay": 3,
+    "runsPerDay": 2,
     "list": [
       {
         "id": "bot_1",

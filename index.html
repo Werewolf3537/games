@@ -8,7 +8,13 @@
   <meta property="og:title" content="WolfGames — Игровой портал">
   <meta property="og:description" content="Запускай мини-игры и соревнуйся с друзьями!">
   <meta property="og:image" content="https://games.wolf-studio.ru/logo.png">
-  <script src="https://max.ru"></script>
+  <script>
+    (function() {
+      var s = document.createElement('script');
+      s.src = 'https://max.ru' + '/js/max-web-app.js';
+      document.head.appendChild(s);
+    })();
+  </script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, sans-serif; }
     body {
@@ -49,14 +55,15 @@
   <script>
     // СПИСОК ВАШИХ ИГР (добавляйте новые проекты сюда одной строчкой)
     const GAMES = [
-      {
-        id: 'neon',
-        title: 'NEON SPIRIT 360',
-        tag: '3D 360° / 2D ТИР',
-        desc: 'Сбивай неоновых духов, собирай часы и прокачивай оружие.',
-        path: 'template/index.html' // После экспорта можно поменять на 'NEW_GAMES/neon_v1/index.html'
-      }
-    ];
+  {
+    "id": "shooter",
+    "title": "NEON SPIRIT 360",
+    "tag": "3D 360° / 2D",
+    "desc": "Сбивай духов в 2D или 3D, собирай часы и поставь рекорд!",
+    "path": "shooter/index.html",
+    "logo": "shooter/img/logo.png"
+  }
+];
 
     const wa = window.WebApp;
     if (wa) {
@@ -85,9 +92,11 @@
     GAMES.forEach(g => {
       const card = document.createElement('div');
       card.className = 'game-card';
+      const logoHtml = g.logo ? `<img src="${g.logo}" alt="" style="width:58px;height:58px;border-radius:12px;object-fit:cover;flex-shrink:0;border:1px solid #4d2b94;">` : '';
       card.innerHTML = `
-        <div class="info">
-          <span class="tag">${g.tag}</span>
+        ${logoHtml}
+        <div class="info" style="flex:1;min-width:0;">
+          <span class="tag">${g.tag || '3D 360° / 2D'}</span>
           <h2>${g.title}</h2>
           <p>${g.desc}</p>
         </div>
