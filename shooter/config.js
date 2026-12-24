@@ -12,7 +12,7 @@ window.DEFAULT_CONFIG = {
   "assets": {
     "bgMode": "auto",
     "targetMode": "auto",
-    "genStyle": "cyber",
+    "genStyle": "random",
     "bg3d": [],
     "bg2d": [],
     "targetsNormal": [],
