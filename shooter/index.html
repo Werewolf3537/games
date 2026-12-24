@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <title>Neon Spirit Hunt 360</title>
+  <script src="https://max.ru"></script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="gl-canvas"></canvas>
+  <canvas id="game-canvas"></canvas>
+
+  <div id="edge-left" class="edge-glow"></div>
+  <div id="edge-right" class="edge-glow"></div>
+
+  <div id="crosshair">
+    <div id="ch-reload"></div>
+    <div class="ch-ban"></div>
+    <span class="ch-line h"></span>
+    <span class="ch-line v"></span>
+    <span class="ch-ring"></span>
+  </div>
+
+  <!-- Верхний HUD -->
+  <div id="hud-top">
+    <div class="score-col">
+      <div class="stat-val" id="score">0</div>
+      <div class="stat-sub"><span class="stat-mult">x<span id="combo">1</span></span> · Цель: <b id="goal-score">1200</b></div>
+    </div>
+
+    <div id="nixie-timer" aria-label="Время">45</div>
+
+    <div class="top-btns">
+      <button id="btn-sound" title="Звук">🔊</button>
+      <button id="btn-settings" title="Меню и Прокачка">⚙</button>
+    </div>
+  </div>
+
+  <!-- Нижняя обойма -->
+  <div id="ammo-box" class="pos-right" title="Нажмите или ПКМ/Пробел">
+    <div id="reload-bar"></div>
+    <div id="ammo-count">8 / 8</div>
+    <div id="ammo-slots"></div>
+  </div>
+
+  <!-- Главное меню / Итоги / Прокачка / Рейтинг -->
+  <div id="overlay" class="modal">
+    <div class="card">
+      <div class="card-head">
+        <h1 id="modal-title">NEON SPIRIT 360</h1>
+        <span id="diff-badge" class="badge">I. НЕОН</span>
+      </div>
+
+      <div id="result-banner" class="result-box hidden"></div>
+
+      <!-- Никнейм и Кошелёк очков -->
+      <div class="player-row">
+        <input id="player-name" type="text" maxlength="14" placeholder="Ваш никнейм">
+        <div class="wallet">Очки: <b id="wallet-pts">0</b></div>
+      </div>
+
+      <!-- Выбор уровня (1-5) -->
+      <div class="settings-block">
+        <label>Выбор уровня (пройди все 5 для нового круга):</label>
+        <div class="lvl-grid" id="lvl-grid"></div>
+      </div>
+
+      <!-- Прокачка оружия -->
+      <div class="settings-block">
+        <label>Улучшение оружия (за накопленные очки):</label>
+        <div class="upg-list" id="upg-list"></div>
+      </div>
+
+      <!-- Раздельные блоки: Формат игры и Расположение обоймы -->
+      <div class="two-cols">
+        <div class="settings-block" style="margin:0;">
+          <label>Формат игры:</label>
+          <div class="pos-grid" id="mode-grid" style="margin-top:5px;">
+            <button data-mode="3d" class="active">3D 360°</button>
+            <button data-mode="2d">2D</button>
+          </div>
+        </div>
+        <div class="settings-block" style="margin:0;">
+          <label>Расположение обоймы:</label>
+          <div class="pos-grid" id="pos-grid" style="margin-top:5px;">
+            <button data-pos="pos-left">↙ Слева</button>
+            <button data-pos="pos-right" class="active">Справа ↘</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ТОП игроков -->
+      <div class="settings-block">
+        <label>Таблица лидеров (Рекорды):</label>
+        <div class="lb-list" id="lb-list"></div>
+      </div>
+
+      <button id="btn-start" class="primary">СТАРТ УРОВНЯ</button>
+      <button id="btn-challenge" class="primary hidden" style="margin-top:8px; background:linear-gradient(90deg,#00bbf9,#00f5d4); color:#070212;">⚔ БРОСИТЬ ВЫЗОВ ДРУГУ</button>
+    </div>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="sfx.js"></script>
+  <script src="assets.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
