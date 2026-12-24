@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <title>Wolf Games — Игровой портал</title>
+  <script src="https://max.ru"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, sans-serif; }
+    body {
+      min-height: 100vh; background: radial-gradient(circle at top, #1f0c47 0%, #070212 100%);
+      color: #fff; padding: 20px 16px; display: flex; flex-direction: column; align-items: center;
+    }
+    header { text-align: center; margin-bottom: 22px; }
+    h1 { font-size: 24px; color: #00f5d4; letter-spacing: 1px; text-shadow: 0 0 14px rgba(0,245,212,0.5); }
+    p.sub { font-size: 13px; color: #cbbde8; margin-top: 4px; }
+    .grid { width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 14px; }
+    .game-card {
+      background: rgba(24, 11, 52, 0.9); border: 1px solid #5a2ea6; border-radius: 16px;
+      padding: 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.45); transition: transform 0.15s, border-color 0.15s;
+    }
+    .game-card:active { transform: scale(0.98); border-color: #00f5d4; }
+    .info h2 { font-size: 17px; color: #fff; margin-bottom: 4px; }
+    .info p { font-size: 12px; color: #a899c9; line-height: 1.35; }
+    .tag {
+      display: inline-block; font-size: 10px; font-weight: 800; color: #ffbe0b;
+      background: rgba(255,190,11,0.14); padding: 2px 7px; border-radius: 6px; margin-bottom: 6px;
+    }
+    .play-btn {
+      background: linear-gradient(90deg, #ff2a85, #7928ca); border: none; color: #fff;
+      padding: 11px 16px; border-radius: 12px; font-weight: 800; font-size: 13px;
+      cursor: pointer; white-space: nowrap; flex-shrink: 0;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>WOLF ARCADE</h1>
+    <p class="sub" id="welcome">Выбери игру и побей рекорд друзей</p>
+  </header>
+
+  <div class="grid" id="games-list"></div>
+
+  <script>
+    // СПИСОК ВАШИХ ИГР (добавляйте новые проекты сюда одной строчкой)
+    const GAMES = [
+      {
+        id: 'neon',
+        title: 'NEON SPIRIT 360',
+        tag: '3D 360° / 2D ТИР',
+        desc: 'Сбивай неоновых духов, собирай часы и прокачивай оружие.',
+        path: 'template/index.html' // После экспорта можно поменять на 'NEW_GAMES/neon_v1/index.html'
+      }
+    ];
+
+    const wa = window.WebApp;
+    if (wa) {
+      wa.ready();
+      wa.expand?.();
+      const user = wa.initDataUnsafe?.user;
+      if (user?.first_name) {
+        document.getElementById('welcome').textContent = `Привет, ${user.first_name}! Выбери игру:`;
+      }
+    }
+
+    // Проверка прямого запуска конкретной игры через ?startapp=neon или ?startapp=neon_beat_4500
+    const urlParams = new URLSearchParams(location.search);
+    const startParam = wa?.initDataUnsafe?.start_param || urlParams.get('startapp') || '';
+    if (startParam) {
+      const [gameId, ...rest] = startParam.split('_');
+      const targetGame = GAMES.find(g => g.id === gameId);
+      if (targetGame) {
+        const extra = rest.length ? `?challenge=${encodeURIComponent(rest.join('_'))}` : '';
+        location.replace(targetGame.path + extra);
+      }
+    }
+
+    // Отрисовка витрины игр
+    const list = document.getElementById('games-list');
+    GAMES.forEach(g => {
+      const card = document.createElement('div');
+      card.className = 'game-card';
+      card.innerHTML = `
+        <div class="info">
+          <span class="tag">${g.tag}</span>
+          <h2>${g.title}</h2>
+          <p>${g.desc}</p>
+        </div>
+        <button class="play-btn">ИГРАТЬ</button>
+      `;
+      card.onclick = () => { location.href = g.path; };
+      list.appendChild(card);
+    });
+  </script>
+</body>
+</html>
