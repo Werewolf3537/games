@@ -8,13 +8,15 @@ window.GameSFX = {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (AC) {
         this.ctx = new AC();
-        const sr = this.ctx.sampleRate;
-        this.noiseBuf = this.ctx.createBuffer(1, sr * 0.2, sr);
+        const len = this.ctx.sampleRate * 0.15;
+        this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
         const data = this.noiseBuf.getChannelData(0);
-        for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+        for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
       }
     }
-    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+    if (this.ctx && this.ctx.state !== 'running') {
+      this.ctx.resume().catch(() => {});
+    }
   },
 
   shoot(combo = 1) {
@@ -103,29 +105,20 @@ window.GameSFX = {
     if (this.muted || !this.ctx) return;
     const now = this.ctx.currentTime;
     const ticks = 6;
-    const step = (durSec * 0.82) / ticks;
+    const step = (durSec * 0.88) / ticks;
     for (let i = 0; i < ticks; i++) {
       const t = now + i * step;
       const o = this.ctx.createOscillator();
       const g = this.ctx.createGain();
-      o.type = 'sine';
-      const pitch = 780 + i * 95;
+      o.type = 'triangle';
+      // Чередование двух спокойных тембров: ТИК (680 Гц) / ТАК (510 Гц)
+      const pitch = (i % 2 === 0) ? 680 : 510;
       o.frequency.setValueAtTime(pitch, t);
-      o.frequency.exponentialRampToValueAtTime(pitch * 0.65, t + 0.032);
-      g.gain.setValueAtTime(0.18, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.036);
+      o.frequency.exponentialRampToValueAtTime(pitch * 0.72, t + 0.035);
+      g.gain.setValueAtTime(0.2, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.04);
       o.connect(g); g.connect(this.ctx.destination);
-      o.start(t); o.stop(t + 0.04);
+      o.start(t); o.stop(t + 0.045);
     }
-    const tEnd = now + Math.max(0.25, durSec - 0.08);
-    const oEnd = this.ctx.createOscillator();
-    const gEnd = this.ctx.createGain();
-    oEnd.type = 'triangle';
-    oEnd.frequency.setValueAtTime(1100, tEnd);
-    oEnd.frequency.exponentialRampToValueAtTime(1550, tEnd + 0.06);
-    gEnd.gain.setValueAtTime(0.24, tEnd);
-    gEnd.gain.exponentialRampToValueAtTime(0.001, tEnd + 0.07);
-    oEnd.connect(gEnd); gEnd.connect(this.ctx.destination);
-    oEnd.start(tEnd); oEnd.stop(tEnd + 0.075);
   }
 };

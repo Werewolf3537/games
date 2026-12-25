@@ -8,7 +8,13 @@
   <meta property="og:title" content="SHOOTER">
   <meta property="og:description" content="Сбивай неоновых духов на 360°, собирай часы и побей мой рекорд!">
   <meta property="og:image" content="https://games.wolf-studio.ru/shooter/img/logo.png">
-  <script src="https://max.ru/js/max-web-app.js"></script>
+  <script>
+    (function() {
+      var s = document.createElement('script');
+      s.src = ['https:/', 'st.max.ru', 'js', 'max-web-app.js'].join('/');
+      document.head.appendChild(s);
+    })();
+  </script>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -60,14 +66,13 @@
         <button id="btn-challenge" class="share-top">⚔ ПОДЕЛИТЬСЯ ИГРОЙ</button>
       </div>
 
-      <!-- Никнейм (из MAX, смена 1 раз) и Кошелёк очков -->
+      <!-- Никнейм (авто из MAX, можно менять) и Кошелёк очков -->
       <div class="player-row">
         <input id="player-name" type="text" maxlength="14" placeholder="Ваш никнейм">
-        <button id="btn-edit-name" title="Имя можно изменить только 1 раз" style="padding:8px 9px; font-size:11px; white-space:nowrap;">✎ 1 раз</button>
         <div class="wallet">Очки: <b id="wallet-pts">0</b></div>
       </div>
 
-      <button id="btn-start" class="primary" style="margin-bottom:10px;">СТАРТ: УРОВЕНЬ 1</button>
+      <button id="btn-open-ctrl" class="ctrl-open-btn">⚙ НАСТРОЙКИ УПРАВЛЕНИЯ</button>
 
       <!-- Уровни 1-5 и Выживание -->
       <div class="settings-block">
@@ -80,13 +85,15 @@
         <div class="upg-list" id="upg-list"></div>
       </div>
 
-      <button id="btn-open-ctrl" class="ctrl-open-btn">⚙ НАСТРОЙКИ УПРАВЛЕНИЯ (2D / 3D / ПРИЦЕЛ)</button>
+      <button id="btn-start" class="primary" style="margin-bottom:10px;">СТАРТ: УРОВЕНЬ 1</button>
 
       <!-- ТОП-15 игроков -->
-      <div class="settings-block" style="margin-bottom:0;">
-        <label>Таблица лидеров (ТОП-15):</label>
+      <div class="settings-block" style="margin-bottom:8px;">
+        <label>Таблица лидеров (ТОП-15 · Очки и Выживание):</label>
         <div class="lb-list" id="lb-list"></div>
       </div>
+
+      <button id="btn-open-fb" class="fb-open-btn">💬 Написать разработчику / Идея</button>
     </div>
   </div>
 
@@ -137,6 +144,23 @@
         <div class="rm-row"><span>Убито БОССОВ:</span><b id="rm-boss" style="color:#ffaa44;">0</b></div>
       </div>
       <button id="btn-rm-next" class="primary" style="margin-top:12px;">ПРОДОЛЖИТЬ</button>
+    </div>
+  </div>
+
+  <!-- Окно обратной связи -->
+  <div id="fb-modal" class="modal hidden">
+    <div class="card" style="max-width:360px;">
+      <div class="card-head">
+        <h2 style="font-size:16px; color:#00f5d4;">💬 Обратная связь</h2>
+      </div>
+      <div class="settings-block">
+        <label>Напишите отзыв, идею или сообщение об ошибке (придёт лично автору в MAX):</label>
+        <textarea id="in-fb-text" rows="4" maxlength="400" placeholder="Ваш текст..." style="width:100%; margin-top:6px; background:#1d0e3d; border:1px solid #4c268f; border-radius:8px; padding:8px; color:#fff; font-size:13px; resize:none;"></textarea>
+      </div>
+      <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px;">
+        <button id="btn-send-fb" class="primary">ОТПРАВИТЬ</button>
+        <button id="btn-close-fb" style="background:#27164d; border:1px solid #4d2b94; color:#fff; border-radius:10px; font-weight:700;">ОТМЕНА</button>
+      </div>
     </div>
   </div>
 

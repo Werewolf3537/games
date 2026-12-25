@@ -22,7 +22,7 @@ window.DEFAULT_CONFIG = {
   },
   "maxAmmo": 9,
   "baseReloadMs": 2000,
-  "baseLockMs": 175,
+  "baseLockMs": 265,
   "levels": [
     {
       "id": 1,

@@ -146,7 +146,7 @@
       save.uid = 'max_' + u.id;
       updated = true;
     }
-    if (u.first_name && !save.nameChanged && save.name !== u.first_name) {
+    if (u.first_name && !localStorage.getItem('neon_name_custom') && save.name !== u.first_name) {
       save.name = String(u.first_name).slice(0, 14);
       updated = true;
     }
@@ -160,6 +160,10 @@
     saveState();
     initWebGL(); resize(); setupControls(); setupUI();
     renderMenu(); renderAmmo();
+    const wakeAudio = () => { if (!document.hidden) GameSFX.unlock(); };
+    document.addEventListener('visibilitychange', wakeAudio);
+    window.addEventListener('pageshow', wakeAudio);
+    window.addEventListener('focus', wakeAudio);
     setTimeout(() => {
       if (applyMaxUser()) renderMenu();
       syncLeaderboard(0);
@@ -177,14 +181,15 @@
   function getCurLvl() {
     if (testMode) return CFG.levels[0];
     if (isSurvival()) {
+      const sf = save.survFactor || 1.0;
       const wave = Math.floor(survivalElapsed / 22);
       const ptsBoost = Math.floor(score / 400);
-      const power = wave + ptsBoost * 0.5;
+      const power = (wave + ptsBoost * 0.5) * sf;
       return {
         id: 'survival', targetScore: 0,
-        baseHp: 1 + Math.floor(power * 0.7),
-        speedMult: Math.min(1.85, 0.95 + power * 0.08),
-        scoreMult: +(1 + power * 0.18).toFixed(2),
+        baseHp: Math.max(1, Math.round((1 + power * 0.7) * sf)),
+        speedMult: Math.min(1.95, 0.95 + power * 0.08),
+        scoreMult: +(1 + power * 0.2).toFixed(2),
         zeroChance: Math.min(0.22, 0.12 + wave * 0.015)
       };
     }
@@ -242,11 +247,6 @@
     const botsList = updateBotProgress();
     $('modal-title').textContent = CFG.gameTitle || 'SHOOTER';
     $('player-name').value = save.name;
-    $('player-name').disabled = !!save.nameChanged;
-    if ($('btn-edit-name')) {
-      $('btn-edit-name').textContent = save.nameChanged ? '🔒' : '✎ 1 раз';
-      $('btn-edit-name').disabled = !!save.nameChanged;
-    }
     $('wallet-pts').textContent = save.wallet;
 
     const lGrid = $('lvl-grid'); lGrid.innerHTML = '';
@@ -292,39 +292,67 @@
 
     // Таблица лидеров (онлайн-игроки из Яндекс + текущий игрок + все активные боты)
     const map = new Map();
-    onlineTop.forEach(p => map.set(p.id, { name: p.name, xp: p.xp, me: p.id === save.uid }));
+    onlineTop.forEach(p => map.set(p.id, { name: p.name, xp: p.xp, surv: p.surv || 0, me: p.id === save.uid }));
     const prevMe = map.get(save.uid);
-    map.set(save.uid, { name: save.name, xp: Math.max(save.totalXp, prevMe?.xp || 0), me: true });
-    botsList.forEach(b => map.set(b.id, { name: b.name, xp: b.xp, me: false }));
+    map.set(save.uid, {
+      name: save.name,
+      xp: Math.max(save.totalXp, prevMe?.xp || 0),
+      surv: Math.max(save.bestSurvSec || 0, prevMe?.surv || 0),
+      me: true
+    });
+    botsList.forEach(b => map.set(b.id, { name: b.name, xp: b.xp, surv: 0, me: false }));
 
     const rows = Array.from(map.values()).sort((a, b) => b.xp - a.xp).slice(0, 15);
     const lb = $('lb-list'); lb.innerHTML = '';
     rows.forEach((r, idx) => {
       const d = document.createElement('div');
       d.className = 'lb-row' + (r.me ? ' me' : '');
-      d.innerHTML = `<span>#${idx + 1} ${r.name}</span><b>${r.xp.toLocaleString('ru-RU')} оч.</b>`;
+      const survTxt = r.surv > 0 ? ` · ⏳${r.surv}с` : '';
+      d.innerHTML = `<span>#${idx + 1} ${r.name}</span><b>${r.xp.toLocaleString('ru-RU')} оч.${survTxt}</b>`;
       lb.appendChild(d);
     });
   }
 
   function setupUI() {
-    const commitName = () => {
-      if (save.nameChanged) return;
+    $('player-name').onchange = () => {
       const v = $('player-name').value.trim().slice(0, 14);
-      if (!v || v === save.name) { $('player-name').value = save.name; return; }
-      if (!confirm(`Изменить имя на «${v}»? Сделать это можно только один раз.`)) {
-        $('player-name').value = save.name;
-        return;
-      }
+      if (!v) { $('player-name').value = save.name; return; }
       save.name = v;
-      save.nameChanged = true;
       localStorage.setItem('neon_name_custom', '1');
       saveState();
       renderMenu();
       syncLeaderboard(0);
     };
-    $('player-name').onchange = commitName;
-    if ($('btn-edit-name')) $('btn-edit-name').onclick = commitName;
+    if ($('btn-open-fb')) $('btn-open-fb').onclick = () => $('fb-modal').classList.remove('hidden');
+    if ($('btn-close-fb')) $('btn-close-fb').onclick = () => $('fb-modal').classList.add('hidden');
+    if ($('btn-send-fb')) {
+      $('btn-send-fb').onclick = async () => {
+        const txt = ($('in-fb-text')?.value || '').trim();
+        if (!txt) return;
+        const btn = $('btn-send-fb');
+        btn.disabled = true; btn.textContent = 'ОТПРАВКА...';
+        try {
+          await fetch(CFG.leaderboardUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'feedback',
+              gameId: CFG.maxBot?.gameId || 'shooter',
+              userId: save.uid,
+              name: save.name,
+              text: txt
+            })
+          });
+          $('in-fb-text').value = '';
+          $('fb-modal').classList.add('hidden');
+          alert('Спасибо! Сообщение отправлено разработчику.');
+        } catch (e) {
+          alert('Не удалось отправить сообщение. Попробуйте позже.');
+        } finally {
+          btn.disabled = false; btn.textContent = 'ОТПРАВИТЬ';
+        }
+      };
+    }
     const box = $('ammo-box'), savedPos = localStorage.getItem('ammo_pos') || 'pos-right';
     box.className = savedPos;
     document.querySelectorAll('#pos-grid button').forEach(btn => {
@@ -409,6 +437,7 @@
       lockMaxSheet();
     }, { passive: true });
     document.addEventListener('touchmove', e => {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
       const card = e.target.closest('.card');
       if (!card) { e.preventDefault(); return; }
       const dy = (e.touches[0]?.clientY || 0) - touchStartY;
@@ -427,13 +456,21 @@
     });
     window.addEventListener('pointermove', e => {
       if (!isDown) return;
-      const baseSens = (viewMode === '3d' && innerWidth <= 900) ? 1.44 : 1.15;
-      const userMult = ((viewMode === '3d' ? save.sens3d : save.sens2d) || 100) / 100;
-      const sens = baseSens * userMult;
-      const maxX = W / 2 - 32, maxY = H / 2 - 42;
-      aimX = Math.max(-maxX, Math.min(maxX, aimX + (e.clientX - px) * sens));
-      aimY = Math.max(-maxY, Math.min(maxY, aimY + (e.clientY - py) * sens));
+      const dx = e.clientX - px, dy = e.clientY - py;
       px = e.clientX; py = e.clientY;
+      if (viewMode === '2d') {
+        const s2d = 0.24 * ((save.sens2d || 85) / 100);
+        lon = Math.max(-58, Math.min(58, lon + dx * s2d));
+        lat = Math.max(-24, Math.min(24, lat - dy * s2d));
+        aimX = Math.max(-W * 0.22, Math.min(W * 0.22, aimX + dx * 0.35));
+        aimY = Math.max(-H * 0.22, Math.min(H * 0.22, aimY + dy * 0.35));
+        return;
+      }
+      const baseSens = innerWidth <= 900 ? 1.44 : 1.15;
+      const sens = baseSens * ((save.sens3d || 100) / 100);
+      const maxX = W / 2 - 32, maxY = H / 2 - 42;
+      aimX = Math.max(-maxX, Math.min(maxX, aimX + dx * sens));
+      aimY = Math.max(-maxY, Math.min(maxY, aimY + dy * sens));
     });
     window.addEventListener('pointerup', () => { isDown = false; document.body.style.cursor = ''; });
     window.addEventListener('keydown', e => {
@@ -464,6 +501,8 @@
     targets.forEach(t => {
       if (t.type === 'normal' && spriteBank.angryNormals) {
         t.spr = spriteBank.angryNormals[Math.floor(Math.random() * spriteBank.angryNormals.length)];
+        t.maxHp *= 2;
+        t.hp *= 2;
         t.vLon *= 1.18;
         t.waveAmp = Math.max(t.waveAmp || 0, 9);
       }
@@ -486,6 +525,12 @@
     $('overlay').classList.add('hidden');
     $('round-modal')?.classList.add('hidden');
     updateHUD(); renderAmmo(); playing = true;
+    // Мгновенно заполняем поле при старте, чтобы не бродить по пустому экрану
+    const initCount = viewMode === '3d' ? 6 : 5;
+    for (let i = 0; i < initCount; i++) {
+      spawnTarget();
+      targets[targets.length - 1].scale = 0.75;
+    }
   }
 
 
@@ -528,7 +573,8 @@
     const poolSpr = type === 'clock' ? spriteBank.clocks : (type === 'zero' ? spriteBank.zeros : normPool);
     const sprHolder = poolSpr[Math.floor(Math.random() * poolSpr.length)];
 
-    const baseHp = Math.max(1, Math.round(lvl.baseHp * (0.9 + skill * 0.1)));
+    const rageHpMult = (rageMode && type === 'normal') ? 2 : 1;
+    const baseHp = Math.max(1, Math.round(lvl.baseHp * (0.9 + skill * 0.1) * rageHpMult));
     const maxHp = (type === 'zero' || type === 'clock') ? 1 : (isBoss ? baseHp * 6 : baseHp);
     const baseSz = (isBoss ? 124 : (type === 'clock' ? 78 : 92)) * (u.targetScale || 1);
     const spd = lvl.speedMult * (rageMode ? 1.18 : 1) * (isBoss ? 0.88 : 1);
@@ -544,7 +590,7 @@
         lon: -68 + Math.random() * 136, lat: -24 + Math.random() * 48,
         type, isBoss, hits: 0, fading: false, spr: sprHolder, hp: maxHp, maxHp, hitFlash: 0, scale: 0.05, size: baseSz,
         vLon: (Math.random() - 0.5) * 48 * spd, vLat: (Math.random() - 0.5) * 24 * spd,
-        waveAmp, waveFreq, phase, jukeCd, life: isBoss ? 999 : 8.8
+        waveAmp, waveFreq, phase, jukeCd, life: isBoss ? 999 : 17.6
       });
       return;
     }
@@ -556,7 +602,7 @@
       lon: tLon, lat: tLat, type, isBoss, hits: 0, fading: false, spr: sprHolder, hp: maxHp, maxHp, hitFlash: 0,
       scale: 0.05, size: baseSz,
       vLon: dir * (20 + Math.random() * 10) * spd, vLat: (Math.random() - 0.5) * 10 * spd,
-      waveAmp, waveFreq, phase, jukeCd, life: isBoss ? 999 : 11.5
+      waveAmp, waveFreq, phase, jukeCd, life: isBoss ? 999 : 23.0
     });
   }
 
@@ -637,7 +683,14 @@
     const goal = getGoalScore();
     const passed = !isSurvival() && score >= goal;
 
-    if (!isSurvival() && goal > 0) {
+    if (isSurvival()) {
+      const sec = Math.round(survivalElapsed);
+      if (sec > (save.bestSurvSec || 0)) save.bestSurvSec = sec;
+      let svf = save.survFactor || 1.0;
+      if (sec >= 60) svf = Math.min(2.2, +(svf + 0.12).toFixed(2));
+      else if (sec < 35) svf = Math.max(0.85, +(svf - 0.05).toFixed(2));
+      save.survFactor = svf;
+    } else if (goal > 0) {
       const cleanScore = Math.max(0, score - bossBonusScore);
       const ratio = cleanScore / goal;
       let sf = save.skillFactor || 1.0;
@@ -694,6 +747,7 @@
           name: save.name,
           score: addScore,
           totalXp: save.totalXp,
+          bestSurvSec: save.bestSurvSec || 0,
           lastResetEpoch: save.lastResetEpoch || 0
         })
       });
@@ -864,10 +918,7 @@
 
     const maxX = Math.max(1, W / 2 - 32), maxY = Math.max(1, H / 2 - 42);
     if (viewMode === '2d') {
-      if (!isDown) { const r = 1 - Math.exp(-6.5 * dt); aimX *= (1 - r); aimY *= (1 - r); }
-      const f = 1 - Math.exp(-5.5 * dt);
-      lon += ((aimX / maxX) * 55 - lon) * f;
-      lat += (-(aimY / maxY) * 22 - lat) * f;
+      if (!isDown) { const r = 1 - Math.exp(-7.5 * dt); aimX *= (1 - r); aimY *= (1 - r); }
     } else {
       const nx = aimX / maxX, ny = aimY / maxY;
       if (Math.abs(nx) > 0.06) {
