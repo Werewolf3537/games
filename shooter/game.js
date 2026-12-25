@@ -31,9 +31,10 @@
     name: 'Игрок_' + Math.floor(100 + Math.random() * 899),
     totalXp: 0, wallet: 0, unlockedLvl: 1,
     selLvl: 1, survivalUnlocked: false, skillFactor: 1.0, nextGoal: 150,
-    sens3d: 100, sens2d: 100,
+    sens3d: 100, sens2d: 100, nameChanged: false,
     upg: { dmg: 1, reload: 1, fire: 1 }
   }, JSON.parse(localStorage.getItem('neon_save') || 'null') || {});
+  if (localStorage.getItem('neon_name_custom')) save.nameChanged = true;
   if (!save.unlockedLvl) save.unlockedLvl = save.unlockedByDiff?.[0] || 1;
   if (!save.skillFactor) save.skillFactor = 1.0;
   if (!save.nextGoal) save.nextGoal = save.nextGoalByDiff?.[0] || 150;
@@ -137,13 +138,32 @@
     if (trap && trap.scrollTop < 1) trap.scrollTop = 2;
   }
 
+  function applyMaxUser() {
+    const u = window.WebApp?.initDataUnsafe?.user;
+    if (!u) return false;
+    let updated = false;
+    if (u.id && save.uid !== 'max_' + u.id) {
+      save.uid = 'max_' + u.id;
+      updated = true;
+    }
+    if (u.first_name && !save.nameChanged && save.name !== u.first_name) {
+      save.name = String(u.first_name).slice(0, 14);
+      updated = true;
+    }
+    if (updated) saveState();
+    return true;
+  }
+
   function init() {
     lockMaxSheet();
-    const u = window.WebApp?.initDataUnsafe?.user;
-    if (u?.id) save.uid = 'max_' + u.id;
-    if (u?.first_name && !localStorage.getItem('neon_name_custom')) save.name = u.first_name;
+    applyMaxUser();
+    saveState();
     initWebGL(); resize(); setupControls(); setupUI();
-    renderMenu(); renderAmmo(); syncLeaderboard(0);
+    renderMenu(); renderAmmo();
+    setTimeout(() => {
+      if (applyMaxUser()) renderMenu();
+      syncLeaderboard(0);
+    }, 350);
     requestAnimationFrame(loop);
   }
 
@@ -220,6 +240,11 @@
     const botsList = updateBotProgress();
     $('modal-title').textContent = CFG.gameTitle || 'SHOOTER';
     $('player-name').value = save.name;
+    $('player-name').disabled = !!save.nameChanged;
+    if ($('btn-edit-name')) {
+      $('btn-edit-name').textContent = save.nameChanged ? '🔒' : '✎ 1 раз';
+      $('btn-edit-name').disabled = !!save.nameChanged;
+    }
     $('wallet-pts').textContent = save.wallet;
 
     const lGrid = $('lvl-grid'); lGrid.innerHTML = '';
@@ -281,10 +306,23 @@
   }
 
   function setupUI() {
-    $('player-name').onchange = e => {
-      const v = e.target.value.trim();
-      if (v) { save.name = v; localStorage.setItem('neon_name_custom', '1'); saveState(); renderMenu(); }
+    const commitName = () => {
+      if (save.nameChanged) return;
+      const v = $('player-name').value.trim().slice(0, 14);
+      if (!v || v === save.name) { $('player-name').value = save.name; return; }
+      if (!confirm(`Изменить имя на «${v}»? Сделать это можно только один раз.`)) {
+        $('player-name').value = save.name;
+        return;
+      }
+      save.name = v;
+      save.nameChanged = true;
+      localStorage.setItem('neon_name_custom', '1');
+      saveState();
+      renderMenu();
+      syncLeaderboard(0);
     };
+    $('player-name').onchange = commitName;
+    if ($('btn-edit-name')) $('btn-edit-name').onclick = commitName;
     const box = $('ammo-box'), savedPos = localStorage.getItem('ammo_pos') || 'pos-right';
     box.className = savedPos;
     document.querySelectorAll('#pos-grid button').forEach(btn => {
