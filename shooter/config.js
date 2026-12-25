@@ -51,20 +51,21 @@ window.DEFAULT_CONFIG = {
     {
       "id": 4,
       "name": "Ур. 4: Храм",
-      "targetScore": 980,
+      "targetScore": 920,
       "baseHp": 3,
-      "speedMult": 1.3,
-      "zeroChance": 0.2
+      "speedMult": 1.12,
+      "zeroChance": 0.18
     },
     {
       "id": 5,
       "name": "Ур. 5: Цитадель",
-      "targetScore": 1350,
+      "targetScore": 1250,
       "baseHp": 4,
-      "speedMult": 1.42,
-      "zeroChance": 0.22
+      "speedMult": 1.2,
+      "zeroChance": 0.2
     }
-  ],
+
+ ],
   "bots": {
     "runsPerDay": 3,
     "list": [

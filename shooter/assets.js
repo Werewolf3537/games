@@ -140,13 +140,16 @@ window.GameAssets = {
     const mainCol = angry ? '#ff1e42' : (colMap[style] || '#00f5d4');
 
     if (role === 'clock') {
-      ctx.shadowColor = '#ffbe0b'; ctx.shadowBlur = 22;
-      ctx.fillStyle = '#1f1404'; ctx.strokeStyle = '#ffbe0b'; ctx.lineWidth = 5;
-      ctx.beginPath(); ctx.arc(64, 66, 36, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.shadowColor = '#ffbe0b'; ctx.shadowBlur = 24;
+      ctx.fillStyle = '#241604'; ctx.strokeStyle = '#ffbe0b'; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.arc(64, 66, 37, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = '#ff6a00'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(64, 66, 30, 0, Math.PI * 2); ctx.stroke();
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.moveTo(64, 66); ctx.lineTo(64, 44); ctx.moveTo(64, 66); ctx.lineTo(80, 66); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(64, 66); ctx.lineTo(64, 43); ctx.moveTo(64, 66); ctx.lineTo(81, 66); ctx.stroke();
       return c;
     }
+
     if (role === 'zero') {
       ctx.shadowColor = '#ff0055'; ctx.shadowBlur = 16;
       ctx.fillStyle = '#120624'; ctx.strokeStyle = '#ff0055'; ctx.lineWidth = 5;

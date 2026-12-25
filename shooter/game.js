@@ -150,12 +150,13 @@
       save.uid = 'max_' + u.id;
       updated = true;
     }
-    if (u.first_name && !localStorage.getItem('neon_name_custom') && save.name !== u.first_name) {
-      save.name = String(u.first_name).slice(0, 14);
+    const maxName = (u.first_name || u.username || '').trim();
+    if (maxName && !localStorage.getItem('neon_name_custom') && save.name !== maxName.slice(0, 14)) {
+      save.name = maxName.slice(0, 14);
       updated = true;
     }
     if (updated) saveState();
-    return true;
+    return updated;
   }
 
   function init() {
@@ -169,12 +170,20 @@
     window.addEventListener('pageshow', wakeAudio);
     window.addEventListener('focus', wakeAudio);
     syncLeaderboard(0);
-    setTimeout(() => {
-      if (applyMaxUser()) renderMenu();
-      syncLeaderboard(0);
-    }, 450);
+    let maxPoll = 0;
+    const maxTimer = setInterval(() => {
+      maxPoll++;
+      if (applyMaxUser()) {
+        renderMenu();
+        syncLeaderboard(0);
+        clearInterval(maxTimer);
+      } else if (maxPoll >= 16) {
+        clearInterval(maxTimer);
+      }
+    }, 250);
     requestAnimationFrame(loop);
   }
+
 
   function resize() {
     W = cvs.width = glCvs.width = innerWidth;
@@ -187,19 +196,22 @@
     if (testMode) return CFG.levels[0];
     if (isSurvival()) {
       const sf = save.survFactor || 1.0;
-      const wave = Math.floor(survivalElapsed / 20);
-      const ptsBoost = Math.floor(score / 500);
-      const power = (wave + ptsBoost * 0.7) * sf;
+      const wave = Math.floor(survivalElapsed / 18);
+      const ptsBoost = Math.floor(score / 650);
+      const power = (wave + ptsBoost * 0.6) * sf;
+      // Если времени много (>25с) — чуть ускоряем, если <10с — замедляем для поблажки
+      const timeEase = timeLeft < 10 ? 0.84 : (timeLeft > 28 ? 1.08 : 1.0);
       return {
         id: 'survival', targetScore: 0,
-        baseHp: Math.max(1, Math.round((1 + power * 1.35) * sf)),
-        speedMult: Math.min(1.22, 0.9 + power * 0.018),
-        scoreMult: +(1 + power * 0.22).toFixed(2),
-        zeroChance: Math.min(0.2, 0.11 + wave * 0.012)
+        baseHp: Math.max(1, Math.round((1 + power * 1.15) * sf)),
+        speedMult: Math.min(1.25, (0.86 + power * 0.016) * timeEase),
+        scoreMult: +(1 + power * 0.25).toFixed(2),
+        zeroChance: timeLeft < 10 ? 0.08 : Math.min(0.18, 0.1 + wave * 0.01)
       };
     }
     return CFG.levels[(save.selLvl || 1) - 1] || CFG.levels[0];
   }
+
   function getReloadMs() { return Math.max(450, CFG.baseReloadMs * Math.pow(0.88, (save.upg.reload || 1) - 1)); }
   function getLockMs() { return Math.max(45, CFG.baseLockMs * Math.pow(0.9, (save.upg.fire || 1) - 1)); }
   function getGoalScore() {
@@ -581,34 +593,54 @@
     const u = applyDeviceUI();
     const skill = save.skillFactor || 1.0;
     const r = Math.random();
-    let type = 'normal', isBoss = false;
+    let type = 'normal', isBoss = false, timeBonus = 0, clockHp = 1;
 
-    if (isSurvival() && r < 0.13) type = 'clock';
-    else if (r < (isSurvival() ? 0.13 : 0) + lvl.zeroChance) type = 'zero';
-    else if (Math.random() < 1 / 50) isBoss = true;
+    // Поблажка: когда в Выживании остаётся < 10 сек, часы выпадают в 3 раза чаще
+    const clockChance = isSurvival() ? (timeLeft < 10 ? 0.38 : 0.15) : 0;
+    const bossChance = isSurvival() ? (1 / 26) : (1 / 45);
+
+    if (clockChance > 0 && r < clockChance) {
+      type = 'clock';
+      if (Math.random() < 0.22) {
+        isBoss = true;
+        clockHp = Math.max(4, Math.round(lvl.baseHp * 2.2));
+        timeBonus = 12 + Math.floor(Math.random() * 7); // Часы-Босс: +12..18 сек
+      } else {
+        const tier = 1 + Math.floor(Math.random() * 3); // 1, 2 или 3 уровень часов
+        clockHp = tier;
+        timeBonus = 2 + tier * 2; // +4, +6 или +8 сек в зависимости от HP часов
+      }
+    } else if (r < clockChance + lvl.zeroChance) {
+      type = 'zero';
+    } else if (Math.random() < bossChance) {
+      isBoss = true;
+    }
 
     const normPool = (rageMode && spriteBank.angryNormals) ? spriteBank.angryNormals : spriteBank.normals;
     const poolSpr = type === 'clock' ? spriteBank.clocks : (type === 'zero' ? spriteBank.zeros : normPool);
     const sprHolder = poolSpr[Math.floor(Math.random() * poolSpr.length)];
 
+    // Влияние прокачки оружия: мощное оружие ощутимо облегчает старт, а затем волна снова подтягивает HP
+    const dmgLvl = save.upg.dmg || 1;
+    const upgEase = Math.max(0.55, 1 - (dmgLvl - 1) * 0.06);
     const rageHpMult = (rageMode && type === 'normal') ? 2 : 1;
-    const baseHp = Math.max(1, Math.round(lvl.baseHp * (0.9 + skill * 0.1) * rageHpMult));
-    const maxHp = (type === 'zero' || type === 'clock') ? 1 : (isBoss ? baseHp * 6 : baseHp);
-    const baseSz = (isBoss ? 124 : (type === 'clock' ? 78 : 92)) * (u.targetScale || 1);
-    const spd = lvl.speedMult * (rageMode ? 1.18 : 1) * (isBoss ? 0.88 : 1);
+    const baseHp = Math.max(1, Math.round(lvl.baseHp * upgEase * (0.9 + skill * 0.1) * rageHpMult));
+    const maxHp = type === 'zero' ? 1 : (type === 'clock' ? clockHp : (isBoss ? Math.max(6, baseHp * 5) : baseHp));
+    const baseSz = (isBoss ? 124 : (type === 'clock' ? (76 + clockHp * 6) : 92)) * (u.targetScale || 1);
+    const spd = lvl.speedMult * (rageMode ? 1.14 : 1) * (isBoss ? 0.85 : 1);
 
-    const lvlRank = isSurvival() ? 4 : (save.selLvl || 1);
-    const waveAmp = lvlRank >= 2 ? Math.min(12, 4 + lvlRank * 1.5) : 0;
-    const waveFreq = 1.6 + Math.random() * 0.9;
+    const lvlRank = isSurvival() ? 3 : (save.selLvl || 1);
+    const waveAmp = lvlRank >= 2 ? Math.min(10, 3.5 + lvlRank * 1.2) : 0;
+    const waveFreq = 1.5 + Math.random() * 0.8;
     const phase = Math.random() * Math.PI * 2;
-    const jukeCd = lvlRank >= 4 ? (3.8 + Math.random() * 1.6) : 99;
+    const jukeCd = lvlRank >= 4 ? (4.2 + Math.random() * 1.6) : 99;
 
     if (viewMode === '2d') {
       targets.push({
         lon: -68 + Math.random() * 136, lat: -24 + Math.random() * 48,
-        type, isBoss, hits: 0, fading: false, spr: sprHolder, hp: maxHp, maxHp, hitFlash: 0, scale: 0.05, size: baseSz,
-        vLon: (Math.random() - 0.5) * 48 * spd, vLat: (Math.random() - 0.5) * 24 * spd,
-        waveAmp, waveFreq, phase, jukeCd, life: isBoss ? 999 : 17.6
+        type, isBoss, timeBonus, hits: 0, fading: false, spr: sprHolder, hp: maxHp, maxHp, hitFlash: 0, scale: 0.05, size: baseSz,
+        vLon: (Math.random() - 0.5) * 44 * spd, vLat: (Math.random() - 0.5) * 22 * spd,
+        waveAmp, waveFreq, phase, jukeCd, life: isBoss ? 999 : 18.5
       });
       return;
     }
@@ -617,12 +649,13 @@
     const tLat = -22 + Math.random() * 48;
     const dir = Math.random() < 0.5 ? -1 : 1;
     targets.push({
-      lon: tLon, lat: tLat, type, isBoss, hits: 0, fading: false, spr: sprHolder, hp: maxHp, maxHp, hitFlash: 0,
+      lon: tLon, lat: tLat, type, isBoss, timeBonus, hits: 0, fading: false, spr: sprHolder, hp: maxHp, maxHp, hitFlash: 0,
       scale: 0.05, size: baseSz,
-      vLon: dir * (20 + Math.random() * 10) * spd, vLat: (Math.random() - 0.5) * 10 * spd,
-      waveAmp, waveFreq, phase, jukeCd, life: isBoss ? 999 : 23.0
+      vLon: dir * (19 + Math.random() * 9) * spd, vLat: (Math.random() - 0.5) * 9 * spd,
+      waveAmp, waveFreq, phase, jukeCd, life: isBoss ? 999 : 24.0
     });
   }
+
 
   function spawnBurst(t) {
     const col = t.type === 'clock' ? '#ffbe0b' : (t.type === 'zero' ? '#ff0055' : '#00f5d4');
@@ -649,15 +682,20 @@
     t.hp -= dmg; t.hitFlash = 0.16; t.hits = (t.hits || 0) + 1;
     if (t.hp > 0) {
       GameSFX.shoot(combo);
+      // Приятный бонус за каждое попадание по жирной/бронированной цели
+      const hitBonus = Math.max(2, Math.round(3 * mult * (t.isBoss ? 2 : 1)));
+      score += hitBonus;
+      updateHUD();
+      popups.push({ lon: t.lon, lat: t.lat - 4, text: `+${hitBonus}`, col: '#80ffea', life: 0.55 });
       if (t.isBoss && t.hits % 3 === 0) {
-        const dash = viewMode === '2d' ? 11 : 14;
+        const dash = viewMode === '2d' ? 10 : 13;
         t.lon = viewMode === '2d'
           ? Math.max(-64, Math.min(64, t.lon + (Math.random() < 0.5 ? -dash : dash)))
           : normLon(t.lon + (Math.random() < 0.5 ? -dash : dash));
         t.lat = Math.max(-24, Math.min(24, t.lat + (Math.random() < 0.5 ? -6 : 6)));
-        t.vLon = -t.vLon * 1.08;
-        t.vLat = (Math.random() - 0.5) * 20;
-        popups.push({ lon: t.lon, lat: t.lat, text: 'РЫВОК!', col: '#ffbe0b', life: 0.75 });
+        t.vLon = -t.vLon * 1.06;
+        t.vLat = (Math.random() - 0.5) * 18;
+        popups.push({ lon: t.lon, lat: t.lat + 4, text: 'РЫВОК!', col: '#ffbe0b', life: 0.75 });
       }
       return;
     }
@@ -667,15 +705,19 @@
     else if (t.type === 'normal' && rageMode) killAngry++;
     else if (t.type === 'normal') killNormal++;
 
-    const basePts = t.type === 'clock' ? 20 : (10 * t.maxHp * (t.isBoss ? 3 : 1));
+    const basePts = t.type === 'clock'
+      ? (25 * t.maxHp * (t.isBoss ? 3 : 1))
+      : (14 * t.maxHp * (t.isBoss ? 3.5 : 1));
     const pts = Math.max(1, Math.round(basePts * (1 + (combo - 1) * 0.25) * mult * (rageMode ? 1.5 : 1)));
     score += pts; combo = Math.min(8, combo + 1);
     if (t.isBoss) bossBonusScore += pts;
     if (!testMode && !isSurvival() && !rageMode && score >= getGoalScore()) triggerRage(true);
 
     if (t.type === 'clock') {
-      timeLeft = Math.min(CFG.roundTime + 20, timeLeft + 4); GameSFX.bonus();
-      popups.push({ lon: t.lon, lat: t.lat, text: `+${pts} (+4с)`, col: '#ffbe0b', life: 1.0 });
+      const addSec = t.timeBonus || 4;
+      timeLeft = Math.min(CFG.roundTime + 35, timeLeft + addSec); GameSFX.bonus();
+      const label = t.isBoss ? `ЧАСЫ-БОСС +${pts} (+${addSec}с)!` : `+${pts} (+${addSec}с)`;
+      popups.push({ lon: t.lon, lat: t.lat, text: label, col: '#ffbe0b', life: 1.2 });
     } else if (t.isBoss) {
       GameSFX.bonus();
       popups.push({ lon: t.lon, lat: t.lat, text: `БОСС +${pts}!`, col: '#ffaa44', life: 1.25 });
@@ -684,6 +726,7 @@
       popups.push({ lon: t.lon, lat: t.lat, text: `+${pts}`, col: '#00f5d4', life: 1.0 });
     }
     targets.splice(targets.indexOf(t), 1); updateHUD();
+
   }
 
   function finishRound() {
@@ -717,9 +760,13 @@
       save.skillFactor = sf;
 
       if (passed) {
-        save.nextGoal = Math.max(goal + 65, Math.round(cleanScore * 0.85));
+        save.nextGoal = Math.max(goal + 55, Math.round(cleanScore * 0.82));
+      } else {
+        const minStep = 150 + ((save.selLvl || 1) - 1) * 65;
+        save.nextGoal = Math.max(minStep, Math.round(goal * 0.9));
       }
     }
+
 
     if (passed) {
       if (save.selLvl < CFG.levels.length) {
@@ -775,10 +822,12 @@
         if (targetEpoch > (save.lastResetEpoch || 0)) {
           localStorage.removeItem('neon_save');
           localStorage.removeItem('neon_game_cfg');
+          localStorage.removeItem('neon_name_custom');
           localStorage.setItem('neon_save', JSON.stringify({ lastResetEpoch: targetEpoch }));
           location.reload();
           return;
         }
+
         if (Array.isArray(data.top)) onlineTop = data.top;
         renderMenu();
       }
@@ -875,8 +924,14 @@
           ctx.drawImage(t.spr.img, pr.x - sz / 2, pr.y - sz / 2, sz, sz);
           if (t.isBoss && t.scale > 0.4) {
             ctx.shadowBlur = 0; ctx.font = '900 12px system-ui, sans-serif'; ctx.textAlign = 'center';
-            ctx.fillStyle = '#ffbe0b'; ctx.fillText('★ БОСС ★', pr.x, pr.y - sz * 0.64);
+            ctx.fillStyle = '#ffbe0b';
+            ctx.fillText(t.type === 'clock' ? `★ +${t.timeBonus}с БОСС ★` : '★ БОСС ★', pr.x, pr.y - sz * 0.64);
+          } else if (t.type === 'clock' && t.scale > 0.5 && t.timeBonus) {
+            ctx.shadowBlur = 0; ctx.font = '900 11px system-ui, sans-serif'; ctx.textAlign = 'center';
+            ctx.fillStyle = '#ffbe0b';
+            ctx.fillText(`+${t.timeBonus}с`, pr.x, pr.y - sz * 0.56);
           }
+
 
           // Полоска здоровья для бронированных целей (HP > 1)
           if (t.maxHp > 1 && t.scale > 0.5) {
