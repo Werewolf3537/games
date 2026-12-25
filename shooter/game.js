@@ -37,9 +37,9 @@
     upg: { dmg: 1, reload: 1, fire: 1 }
   }, JSON.parse(localStorage.getItem('neon_save') || 'null') || {});
   if (!save.unlockedLvl) save.unlockedLvl = save.unlockedByDiff?.[0] || 1;
+  if (save.survivalUnlocked && save.unlockedLvl < 6) save.unlockedLvl = 6;
+  if (save.selLvl === 'survival') save.selLvl = save.unlockedLvl || 6;
   if (!save.skillFactor) save.skillFactor = 1.0;
-  if (!save.survFactor) save.survFactor = 1.0;
-  if (!save.bestSurvSec) save.bestSurvSec = 0;
   if (!save.nextGoal) save.nextGoal = save.nextGoalByDiff?.[0] || 150;
   if (!save.sens3d || save.sens3d < 80 || save.sens3d > 120) save.sens3d = 100;
   if (!save.sens2d || save.sens2d < 80 || save.sens2d > 120 || save.sens2dVer !== 2) {
@@ -66,7 +66,8 @@
   const diffLon = (a, b) => ((a - b + 540) % 360) - 180;
   const rad = d => d * Math.PI / 180;
   const saveState = () => localStorage.setItem('neon_save', JSON.stringify(save));
-  const isSurvival = () => save.selLvl === 'survival';
+  const getLvlNum = () => Math.max(1, parseInt(save.selLvl, 10) || 1);
+  const hasBonusFeatures = () => !testMode && !tutMode && getLvlNum() >= 6;
 
   function applyDeviceUI() {
     const isMob = innerWidth <= 900;
@@ -197,22 +198,23 @@
 
   function getCurLvl() {
     if (testMode) return CFG.levels[0];
-    if (isSurvival()) {
-      const sf = Math.min(1.5, save.survFactor || 1.0);
-      const wave = Math.floor(survivalElapsed / 15);
-      const dmgLvl = save.upg.dmg || 1;
-      // HP растёт только от времени выживания и масштабируется под прокачку оружия
-      const rawHp = (1 + wave * 0.85) * (1 + (dmgLvl - 1) * 0.25) * sf;
-      const timeEase = timeLeft < 10 ? 0.84 : (timeLeft > 28 ? 1.08 : 1.0);
-      return {
-        id: 'survival', targetScore: 0,
-        baseHp: Math.max(1, Math.min(120, Math.round(rawHp))),
-        speedMult: Math.min(1.25, (0.86 + wave * 0.02) * timeEase),
-        scoreMult: +Math.min(3.5, 1 + wave * 0.12).toFixed(2),
-        zeroChance: timeLeft < 10 ? 0.08 : Math.min(0.18, 0.1 + wave * 0.008)
-      };
+    const lvlNum = getLvlNum();
+    if (lvlNum <= CFG.levels.length) {
+      return CFG.levels[lvlNum - 1] || CFG.levels[0];
     }
-    return CFG.levels[(save.selLvl || 1) - 1] || CFG.levels[0];
+    // Автогенерация уровней 6+ с плавным ростом сложности и фишками часов
+    const extra = lvlNum - CFG.levels.length;
+    const last = CFG.levels[CFG.levels.length - 1] || { baseHp: 4, speedMult: 1.2, zeroChance: 0.2 };
+    const dmgLvl = save.upg.dmg || 1;
+    const rawHp = (last.baseHp + extra * 0.65) * (1 + Math.max(0, dmgLvl - 3) * 0.12);
+    const timeEase = timeLeft < 10 ? 0.86 : 1.0;
+    return {
+      id: lvlNum,
+      baseHp: Math.max(4, Math.min(120, Math.round(rawHp))),
+      speedMult: Math.min(1.36, (last.speedMult + extra * 0.015) * timeEase),
+      scoreMult: +Math.min(3.0, 1 + extra * 0.08).toFixed(2),
+      zeroChance: timeLeft < 10 ? 0.1 : Math.min(0.24, last.zeroChance + extra * 0.004)
+    };
   }
 
   function getReloadMs() { return Math.max(450, CFG.baseReloadMs * Math.pow(0.88, (save.upg.reload || 1) - 1)); }
@@ -221,14 +223,19 @@
     return berserkTimer > 0 ? Math.max(35, base * 0.6) : base;
   }
   function getGoalScore() {
-    if (isSurvival()) return 0;
-    const stepGoal = 150 + ((save.selLvl || 1) - 1) * 65;
-    return Math.max(stepGoal, save.nextGoal || 150);
+    const lvlNum = getLvlNum();
+    const stepGoal = 150 + (lvlNum - 1) * 95;
+    if (lvlNum === (save.unlockedLvl || 1)) {
+      return Math.max(stepGoal, save.nextGoal || 150);
+    }
+    return stepGoal;
   }
   function updateGoalUI() {
     if (tutMode) { $('goal-wrap').innerHTML = 'Режим: <b>🎓 Обучение</b>'; return; }
     if (testMode) { $('goal-wrap').innerHTML = 'Режим: <b>🎯 Тест управления</b>'; return; }
-    $('goal-wrap').innerHTML = isSurvival() ? 'Режим: <b>∞ Выживание (+часы)</b>' : `Цель: <b id="goal-score">${getGoalScore()}</b>`;
+    const lvlNum = getLvlNum();
+    const clockTag = lvlNum >= 6 ? ' · ⏳' : '';
+    $('goal-wrap').innerHTML = `Ур. <b>${lvlNum}</b>${clockTag} · Цель: <b id="goal-score">${getGoalScore()}</b>`;
   }
   function updateBerserkUI() {
     const active = berserkTimer > 0;
@@ -286,25 +293,20 @@
     $('wallet-pts').textContent = save.wallet;
 
     const lGrid = $('lvl-grid'); lGrid.innerHTML = '';
-    const maxUnlocked = save.unlockedLvl || 1;
-    CFG.levels.forEach(l => {
+    const maxUnlocked = Math.max(1, save.unlockedLvl || 1);
+    const totalShown = Math.max(6, maxUnlocked + 1);
+    for (let id = 1; id <= totalShown; id++) {
       const b = document.createElement('button');
-      const locked = l.id > maxUnlocked;
-      b.innerHTML = `${locked ? '🔒 ' : ''}Уровень ${l.id}`;
+      const locked = id > maxUnlocked;
+      const hasClock = id >= 6;
+      b.innerHTML = `${locked ? '🔒 ' : ''}Уровень ${id}${hasClock ? '<small>+Часы ⏳</small>' : ''}`;
       b.disabled = locked;
-      b.classList.toggle('active', l.id === save.selLvl);
-      b.onclick = () => { save.selLvl = l.id; saveState(); renderMenu(); };
+      b.classList.toggle('active', id === getLvlNum());
+      if (hasClock && !locked) b.classList.add('bonus-lvl');
+      b.onclick = () => { save.selLvl = id; saveState(); renderMenu(); };
       lGrid.appendChild(b);
-    });
-
-    const survBtn = document.createElement('button');
-    const survLocked = !save.survivalUnlocked;
-    survBtn.className = 'surv-btn' + (isSurvival() ? ' active' : '');
-    survBtn.disabled = survLocked;
-    survBtn.innerHTML = survLocked ? `🔒 Выживание<small>После 5 ур.</small>` : `∞ Выживание<small>+Часы ⏳</small>`;
-    survBtn.onclick = () => { save.selLvl = 'survival'; saveState(); renderMenu(); };
-    lGrid.appendChild(survBtn);
-    $('btn-start').textContent = isSurvival() ? 'СТАРТ: ВЫЖИВАНИЕ' : `СТАРТ: УРОВЕНЬ ${save.selLvl}`;
+    }
+    $('btn-start').textContent = `СТАРТ: УРОВЕНЬ ${getLvlNum()}`;
     $('btn-challenge').onclick = () => shareChallenge(save.totalXp || 0);
 
     // Бесконечная прокачка оружия (в стиле Diablo)
@@ -735,7 +737,7 @@
           const ang = (Math.PI * 2 * k) / 22, spd = 90 + Math.random() * 170;
           particles.push({ lon: t.lon, lat: t.lat, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, col: '#ff7b00', life: 0.8 });
         }
-        const mult = isSurvival() ? (getCurLvl().scoreMult || 1) : 1;
+        const mult = getCurLvl().scoreMult || 1;
         const effHp = Math.min(25, t.maxHp);
         const baseGlory = (10 + effHp * 2.5) * (t.isBoss ? 1.8 : 1);
         const pts = Math.max(12, Math.round(baseGlory * mult * (berserkTimer > 0 ? 1.5 : 1)));
@@ -816,9 +818,10 @@
     let type = 'normal', isBoss = false, timeBonus = 0, clockHp = 1;
 
     const inBerserk = forceHeavy || berserkTimer > 0;
-    // Поблажка: когда в Выживании остаётся < 10 сек, часы выпадают в 3 раза чаще
-    const clockChance = isSurvival() ? (timeLeft < 10 ? 0.38 : 0.15) : 0;
-    const bossChance = inBerserk ? (1 / 12) : (isSurvival() ? (1 / 26) : (1 / 45));
+    // Все фишки (часы, часы-боссы, повышенный шанс боссов и поблажка <10с) работают с 6-го уровня
+    const bonusOn = hasBonusFeatures();
+    const clockChance = bonusOn ? (timeLeft < 10 ? 0.38 : 0.15) : 0;
+    const bossChance = bonusOn ? (1 / 26) : (1 / 45);
 
     if (!inBerserk && clockChance > 0 && r < clockChance) {
       type = 'clock';
@@ -851,7 +854,7 @@
     const baseSz = (isBoss ? 124 : (type === 'clock' ? (76 + clockHp * 6) : 92)) * (u.targetScale || 1);
     const spd = lvl.speedMult * (rageMode ? 1.14 : 1) * (isBoss ? 0.85 : 1);
 
-    const lvlRank = isSurvival() ? 3 : (save.selLvl || 1);
+    const lvlRank = Math.min(5, getLvlNum());
     const waveAmp = lvlRank >= 2 ? Math.min(10, 3.5 + lvlRank * 1.2) : 0;
     const waveFreq = 1.5 + Math.random() * 0.8;
     const phase = Math.random() * Math.PI * 2;
@@ -910,7 +913,7 @@
     shotsCount++; renderAmmo(); shake = t.isBoss ? 42 : 30;
     hitFlashTimer = 0.16; $('crosshair').classList.add('hit-flash');
     const dmg = save.upg.dmg || 1;
-    const mult = isSurvival() ? (getCurLvl().scoreMult || 1) : 1;
+    const mult = getCurLvl().scoreMult || 1;
 
     if (t.type === 'zero') {
       combo = 1; GameSFX.zero(); spawnBurst(t);
@@ -959,7 +962,7 @@
     else if (t.type === 'normal' && rageMode) killAngry++;
     else if (t.type === 'normal') killNormal++;
 
-    const lvlFlat = isSurvival() ? 0 : (((save.selLvl || 1) - 1) * 4);
+    const lvlFlat = Math.min(10, getLvlNum() - 1) * 3;
     const effHp = Math.min(25, t.maxHp);
     const basePts = t.type === 'clock'
       ? ((12 + effHp * 3) * (t.isBoss ? 1.8 : 1))
@@ -969,7 +972,7 @@
     score += pts; combo = Math.min(6, combo + 1);
     if (t.type === 'normal') addBerserkCharge(22);
     if (t.isBoss) bossBonusScore += pts;
-    if (!tutMode && !testMode && !isSurvival() && !rageMode && score >= getGoalScore()) triggerRage(true);
+    if (!tutMode && !testMode && !rageMode && score >= getGoalScore()) triggerRage(true);
 
     if (t.type === 'clock') {
       const addSec = t.timeBonus || 4;
@@ -1003,17 +1006,11 @@
     }
     save.totalXp += score; save.wallet += score;
 
+    const lvlNum = getLvlNum();
     const goal = getGoalScore();
-    const passed = !isSurvival() && score >= goal;
+    const passed = score >= goal;
 
-    if (isSurvival()) {
-      const sec = Math.round(survivalElapsed);
-      if (sec > (save.bestSurvSec || 0)) save.bestSurvSec = sec;
-      let svf = save.survFactor || 1.0;
-      if (sec >= 60) svf = Math.min(2.2, +(svf + 0.12).toFixed(2));
-      else if (sec < 35) svf = Math.max(0.85, +(svf - 0.05).toFixed(2));
-      save.survFactor = svf;
-    } else if (goal > 0) {
+    if (goal > 0) {
       const cleanScore = Math.max(0, score - bossBonusScore);
       const ratio = cleanScore / goal;
       let sf = save.skillFactor || 1.0;
@@ -1021,32 +1018,26 @@
       else if (ratio < 0.85) sf = Math.max(0.85, +(sf - 0.06).toFixed(2));
       save.skillFactor = sf;
 
-      if (passed) {
-        const nextStep = 150 + (save.selLvl || 1) * 85;
-        save.nextGoal = Math.max(nextStep, Math.min(goal + 240, Math.round(cleanScore * 0.72)));
-      } else {
-        const minStep = 150 + ((save.selLvl || 1) - 1) * 65;
+      if (passed && lvlNum >= (save.unlockedLvl || 1)) {
+        const nextStep = 150 + lvlNum * 95;
+        save.nextGoal = Math.max(nextStep, Math.min(goal + 220, Math.round(cleanScore * 0.74)));
+      } else if (!passed && lvlNum === (save.unlockedLvl || 1)) {
+        const minStep = 150 + (lvlNum - 1) * 95;
         save.nextGoal = Math.max(minStep, Math.round(goal * 0.88));
       }
     }
 
-
     if (passed) {
-      if (save.selLvl < CFG.levels.length) {
-        save.unlockedLvl = Math.max(save.unlockedLvl || 1, save.selLvl + 1);
-        save.selLvl += 1;
-      } else {
-        save.survivalUnlocked = true;
-        save.selLvl = 'survival';
-      }
+      save.unlockedLvl = Math.max(save.unlockedLvl || 1, lvlNum + 1);
+      save.selLvl = lvlNum + 1;
     }
 
     saveState();
     syncLeaderboard(score);
 
-    $('rm-status').textContent = isSurvival()
-      ? `ВЫЖИВАНИЕ: ${Math.round(survivalElapsed)} СЕК.`
-      : (passed ? 'ЦЕЛЬ ДОСТИГНУТА!' : `НЕ ХВАТИЛО ${Math.max(0, goal - score)} ОЧ.`);
+    $('rm-status').textContent = passed
+      ? `УРОВЕНЬ ${lvlNum} ПРОЙДЕН!`
+      : `НЕ ХВАТИЛО ${Math.max(0, goal - score)} ОЧ.`;
     $('rm-score').textContent = `+${score}`;
     $('rm-shots').textContent = shotsCount;
     $('rm-normal').textContent = killNormal;
@@ -1346,12 +1337,6 @@
 
       if (!tutMode) {
         timeLeft -= dt;
-        if (isSurvival()) {
-          survivalElapsed += dt;
-          const survRage = (survivalElapsed % 40) >= 25;
-          if (survRage && !rageMode) triggerRage(false);
-          else if (!survRage && rageMode) { rageMode = false; updateGoalUI(); }
-        }
         if (timeLeft <= 0) { finishRound(); return; }
         updateHUD();
         spawnTimer -= dt;

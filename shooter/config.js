@@ -51,29 +51,28 @@ window.DEFAULT_CONFIG = {
     {
       "id": 4,
       "name": "Ур. 4: Храм",
-      "targetScore": 920,
+      "targetScore": 980,
       "baseHp": 3,
-      "speedMult": 1.12,
-      "zeroChance": 0.18
+      "speedMult": 1.3,
+      "zeroChance": 0.2
     },
     {
       "id": 5,
       "name": "Ур. 5: Цитадель",
-      "targetScore": 1250,
+      "targetScore": 1350,
       "baseHp": 4,
-      "speedMult": 1.2,
-      "zeroChance": 0.2
+      "speedMult": 1.42,
+      "zeroChance": 0.22
     }
-
- ],
+  ],
   "bots": {
-    "runsPerDay": 3,
+    "runsPerDay": 5,
     "list": [
       {
         "id": "bot_1",
         "name": "CyberHunter",
-        "minScore": 450,
-        "maxScore": 1100
+        "minScore": 5000,
+        "maxScore": 10000
       }
     ]
   },
@@ -112,7 +111,36 @@ window.DEFAULT_CONFIG = {
       "ammoScale": 0.9,
       "targetScale": 0.92
     }
-  }
+  },
+  "difficulties": [
+    {
+      "id": 0,
+      "title": "I. НЕОН",
+      "color": "#2ea87e",
+      "hpMult": 1,
+      "speedMult": 1,
+      "scoreMult": 1,
+      "reqMult": 1
+    },
+    {
+      "id": 1,
+      "title": "II. КОШМАР",
+      "color": "#d97724",
+      "hpMult": 2.6,
+      "speedMult": 1.22,
+      "scoreMult": 1.45,
+      "reqMult": 1.85
+    },
+    {
+      "id": 2,
+      "title": "III. АБСОЛЮТ",
+      "color": "#c9364f",
+      "hpMult": 5.5,
+      "speedMult": 1.45,
+      "scoreMult": 2,
+      "reqMult": 3.1
+    }
+  ]
 };
 
 window.loadGameConfig = function() {
