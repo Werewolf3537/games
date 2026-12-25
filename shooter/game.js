@@ -1081,10 +1081,12 @@
       if (data.ok) {
         const targetEpoch = Math.max(data.resetEpoch || 0, data.personalReset || 0);
         if (targetEpoch > (save.lastResetEpoch || 0)) {
+          const keepCustomName = localStorage.getItem('neon_name_custom') ? save.name : null;
           localStorage.removeItem('neon_save');
           localStorage.removeItem('neon_game_cfg');
-          localStorage.removeItem('neon_name_custom');
-          localStorage.setItem('neon_save', JSON.stringify({ lastResetEpoch: targetEpoch }));
+          const freshSave = { lastResetEpoch: targetEpoch };
+          if (keepCustomName) freshSave.name = keepCustomName;
+          localStorage.setItem('neon_save', JSON.stringify(freshSave));
           location.reload();
           return;
         }
