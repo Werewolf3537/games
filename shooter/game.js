@@ -10,7 +10,7 @@
   let lockTarget = null, lockTime = 0, lastFrame = 0, spawnTimer = 0;
   let shake = 0, emptyBeepCd = 0, hitFlashTimer = 0, survivalElapsed = 0, bossBonusScore = 0;
   let shotsCount = 0, killNormal = 0, killAngry = 0, killBoss = 0;
-  let rageMode = false, rageBannerTimer = 0;
+  let rageMode = false, rageBannerTimer = 0, rageShakeTimer = 0;
   let glState = null, challengeGoal = 0;
 
   const urlParams = new URLSearchParams(location.search);
@@ -29,17 +29,16 @@
   let save = Object.assign({
     uid: 'u_' + Math.random().toString(36).slice(2, 10),
     name: 'Игрок_' + Math.floor(100 + Math.random() * 899),
-    totalXp: 0, wallet: 0, unlockedDiff: 0, diff: 0,
-    unlockedByDiff: { 0: 1, 1: 1, 2: 1 },
-    selLvl: 1, survivalUnlocked: false, skillFactor: 1.0, nextGoalByDiff: { 0: 150, 1: 320, 2: 580 },
+    totalXp: 0, wallet: 0, unlockedLvl: 1,
+    selLvl: 1, survivalUnlocked: false, skillFactor: 1.0, nextGoal: 150,
+    sens3d: 100, sens2d: 100,
     upg: { dmg: 1, reload: 1, fire: 1 }
   }, JSON.parse(localStorage.getItem('neon_save') || 'null') || {});
-  if (!save.unlockedByDiff) {
-    save.unlockedByDiff = { 0: save.unlockedLvl || 1, 1: 1, 2: 1 };
-    save.unlockedDiff = Math.max(save.unlockedDiff || 0, save.diff || 0);
-  }
+  if (!save.unlockedLvl) save.unlockedLvl = save.unlockedByDiff?.[0] || 1;
   if (!save.skillFactor) save.skillFactor = 1.0;
-  if (!save.nextGoalByDiff) save.nextGoalByDiff = { 0: 150, 1: 320, 2: 580 };
+  if (!save.nextGoal) save.nextGoal = save.nextGoalByDiff?.[0] || 150;
+  if (!save.sens3d) save.sens3d = 100;
+  if (!save.sens2d) save.sens2d = 100;
   let onlineTop = [];
   const targets = [], particles = [], popups = [];
   let panoHolder = GameAssets.loadPano(CFG, viewMode, () => {
@@ -157,22 +156,25 @@
 
   function getCurLvl() {
     if (isSurvival()) {
-      const wave = Math.floor(survivalElapsed / 25);
-      return { id: 'survival', targetScore: 0, baseHp: 1 + Math.floor(wave * 0.65), speedMult: 1.0 + wave * 0.12, zeroChance: Math.min(0.24, 0.13 + wave * 0.02) };
+      const wave = Math.floor(survivalElapsed / 22);
+      const ptsBoost = Math.floor(score / 400);
+      const power = wave + ptsBoost * 0.5;
+      return {
+        id: 'survival', targetScore: 0,
+        baseHp: 1 + Math.floor(power * 0.7),
+        speedMult: Math.min(1.85, 0.95 + power * 0.08),
+        scoreMult: +(1 + power * 0.18).toFixed(2),
+        zeroChance: Math.min(0.22, 0.12 + wave * 0.015)
+      };
     }
     return CFG.levels[(save.selLvl || 1) - 1] || CFG.levels[0];
   }
-  function getCurDiff() { return CFG.difficulties[save.diff || 0] || CFG.difficulties[0]; }
-  function getReloadMs() { return Math.max(650, CFG.baseReloadMs - (save.upg.reload - 1) * 240); }
-  function getLockMs() { return Math.max(55, CFG.baseLockMs - (save.upg.fire - 1) * 14); }
+  function getReloadMs() { return Math.max(450, CFG.baseReloadMs * Math.pow(0.88, (save.upg.reload || 1) - 1)); }
+  function getLockMs() { return Math.max(45, CFG.baseLockMs * Math.pow(0.9, (save.upg.fire || 1) - 1)); }
   function getGoalScore() {
     if (isSurvival()) return 0;
-    const d = save.diff || 0;
-    const baseByDiff = [150, 320, 580][d] || 150;
-    const stepByDiff = [65, 110, 170][d] || 65;
-    const lvlStepGoal = baseByDiff + ((save.selLvl || 1) - 1) * stepByDiff;
-    const dynamicGoal = save.nextGoalByDiff?.[d] || baseByDiff;
-    return Math.max(lvlStepGoal, dynamicGoal);
+    const stepGoal = 150 + ((save.selLvl || 1) - 1) * 65;
+    return Math.max(stepGoal, save.nextGoal || 150);
   }
   function updateGoalUI() {
     $('goal-wrap').innerHTML = isSurvival() ? 'Режим: <b>∞ Выживание (+часы)</b>' : `Цель: <b id="goal-score">${getGoalScore()}</b>`;
@@ -216,33 +218,16 @@
 
   function renderMenu() {
     const botsList = updateBotProgress();
-    const diff = getCurDiff();
     $('modal-title').textContent = CFG.gameTitle || 'SHOOTER';
-    $('diff-shell').className = 'diff-shell d-' + diff.id;
     $('player-name').value = save.name;
     $('wallet-pts').textContent = save.wallet;
 
-    const dTrack = $('diff-track'); dTrack.innerHTML = '';
-    CFG.difficulties.forEach(d => {
-      const locked = d.id > (save.unlockedDiff || 0);
-      const pill = document.createElement('button');
-      pill.className = 'diff-pill' + (locked ? ' locked' : '') + (d.id === save.diff ? ' active' : '');
-      pill.disabled = locked;
-      pill.textContent = (locked ? '🔒 ' : '') + d.title;
-      pill.onclick = () => {
-        save.diff = d.id;
-        if (!isSurvival()) save.selLvl = Math.min(save.selLvl, save.unlockedByDiff[d.id] || 1);
-        saveState(); renderMenu();
-      };
-      dTrack.appendChild(pill);
-    });
-
     const lGrid = $('lvl-grid'); lGrid.innerHTML = '';
-    const maxUnlocked = save.unlockedByDiff[save.diff] || 1;
+    const maxUnlocked = save.unlockedLvl || 1;
     CFG.levels.forEach(l => {
       const b = document.createElement('button');
       const locked = l.id > maxUnlocked;
-      b.innerHTML = `${locked ? '🔒 ' : ''}Уровень ${l.id}<small>${diff.title.split(' ')[1]}</small>`;
+      b.innerHTML = `${locked ? '🔒 ' : ''}Уровень ${l.id}`;
       b.disabled = locked;
       b.classList.toggle('active', l.id === save.selLvl);
       b.onclick = () => { save.selLvl = l.id; saveState(); renderMenu(); };
@@ -250,26 +235,27 @@
     });
 
     const survBtn = document.createElement('button');
+    const survLocked = !save.survivalUnlocked;
     survBtn.className = 'surv-btn' + (isSurvival() ? ' active' : '');
-    survBtn.innerHTML = `∞ Выживание<small>${diff.title} · +Часы</small>`;
+    survBtn.disabled = survLocked;
+    survBtn.innerHTML = survLocked ? `🔒 Выживание<small>После 5 ур.</small>` : `∞ Выживание<small>+Часы ⏳</small>`;
     survBtn.onclick = () => { save.selLvl = 'survival'; saveState(); renderMenu(); };
     lGrid.appendChild(survBtn);
-    $('btn-start').textContent = isSurvival() ? `СТАРТ: ВЫЖИВАНИЕ` : `СТАРТ: УР. ${save.selLvl} (${diff.title})`;
+    $('btn-start').textContent = isSurvival() ? 'СТАРТ: ВЫЖИВАНИЕ' : `СТАРТ: УРОВЕНЬ ${save.selLvl}`;
     $('btn-challenge').onclick = () => shareChallenge(save.totalXp || 0);
 
-    // Магазин прокачки
+    // Бесконечная прокачка оружия (в стиле Diablo)
     const uList = $('upg-list'); uList.innerHTML = '';
     Object.entries(CFG.upgrades).forEach(([key, u]) => {
       const cur = save.upg[key] || 1;
-      const cost = Math.round(u.baseCost + u.stepCost * (cur - 1) * (1 + (cur - 1) * 0.45));
+      const cost = Math.round(u.baseCost + u.stepCost * (cur - 1) * (1 + (cur - 1) * 0.35));
       const row = document.createElement('div'); row.className = 'upg-item';
-      const isMax = cur >= u.maxLvl;
-      row.innerHTML = `<span>${u.name} (Ур.${cur}/${u.maxLvl})</span>`;
+      row.innerHTML = `<span>${u.name} (Ур. ${cur})</span>`;
       const btn = document.createElement('button');
-      btn.textContent = isMax ? 'МАКС' : `${cost} оч.`;
-      btn.disabled = isMax || save.wallet < cost;
+      btn.textContent = `${cost} оч.`;
+      btn.disabled = save.wallet < cost;
       btn.onclick = () => {
-        if (save.wallet >= cost && !isMax) {
+        if (save.wallet >= cost) {
           save.wallet -= cost; save.upg[key] = cur + 1;
           GameSFX.bonus(); saveState(); renderMenu();
         }
@@ -318,6 +304,26 @@
         reloadAssets();
       };
     });
+    if ($('btn-open-ctrl')) $('btn-open-ctrl').onclick = () => $('ctrl-modal').classList.remove('hidden');
+    if ($('btn-close-ctrl')) $('btn-close-ctrl').onclick = () => $('ctrl-modal').classList.add('hidden');
+    if ($('in-sens-3d')) {
+      $('in-sens-3d').value = save.sens3d || 100;
+      $('val-sens-3d').textContent = (save.sens3d || 100) + '%';
+      $('in-sens-3d').oninput = e => {
+        save.sens3d = parseInt(e.target.value, 10) || 100;
+        $('val-sens-3d').textContent = save.sens3d + '%';
+        saveState();
+      };
+    }
+    if ($('in-sens-2d')) {
+      $('in-sens-2d').value = save.sens2d || 100;
+      $('val-sens-2d').textContent = (save.sens2d || 100) + '%';
+      $('in-sens-2d').oninput = e => {
+        save.sens2d = parseInt(e.target.value, 10) || 100;
+        $('val-sens-2d').textContent = save.sens2d + '%';
+        saveState();
+      };
+    }
   }
   function project(tLon, tLat) {
     const f = (H / 2) / Math.tan(rad(FOV / 2));
@@ -354,7 +360,9 @@
     });
     window.addEventListener('pointermove', e => {
       if (!isDown) return;
-      const sens = (viewMode === '3d' && innerWidth <= 900) ? 1.44 : 1.15;
+      const baseSens = (viewMode === '3d' && innerWidth <= 900) ? 1.44 : 1.15;
+      const userMult = ((viewMode === '3d' ? save.sens3d : save.sens2d) || 100) / 100;
+      const sens = baseSens * userMult;
       const maxX = W / 2 - 32, maxY = H / 2 - 42;
       aimX = Math.max(-maxX, Math.min(maxX, aimX + (e.clientX - px) * sens));
       aimY = Math.max(-maxY, Math.min(maxY, aimY + (e.clientY - py) * sens));
@@ -381,14 +389,15 @@
     if (rageMode) return;
     rageMode = true;
     rageBannerTimer = 2.6;
-    shake = 55;
-    if (withTimeBonus) timeLeft += 10;
+    rageShakeTimer = 2.0;
+    shake = 42;
+    if (withTimeBonus) timeLeft += 17;
     GameSFX.bonus();
     targets.forEach(t => {
       if (t.type === 'normal' && spriteBank.angryNormals) {
         t.spr = spriteBank.angryNormals[Math.floor(Math.random() * spriteBank.angryNormals.length)];
-        t.vLon *= 1.28;
-        t.waveAmp = Math.max(t.waveAmp || 0, 14);
+        t.vLon *= 1.18;
+        t.waveAmp = Math.max(t.waveAmp || 0, 9);
       }
     });
     updateGoalUI();
@@ -435,7 +444,7 @@
   }
 
   function spawnTarget() {
-    const lvl = getCurLvl(), diff = getCurDiff();
+    const lvl = getCurLvl();
     const u = applyDeviceUI();
     const skill = save.skillFactor || 1.0;
     const r = Math.random();
@@ -449,16 +458,16 @@
     const poolSpr = type === 'clock' ? spriteBank.clocks : (type === 'zero' ? spriteBank.zeros : normPool);
     const sprHolder = poolSpr[Math.floor(Math.random() * poolSpr.length)];
 
-    const baseHp = Math.max(1, Math.round(lvl.baseHp * diff.hpMult * (0.9 + skill * 0.1)));
+    const baseHp = Math.max(1, Math.round(lvl.baseHp * (0.9 + skill * 0.1)));
     const maxHp = (type === 'zero' || type === 'clock') ? 1 : (isBoss ? baseHp * 6 : baseHp);
     const baseSz = (isBoss ? 124 : (type === 'clock' ? 78 : 92)) * (u.targetScale || 1);
-    const spd = lvl.speedMult * (diff.speedMult || 1) * (rageMode ? 1.28 : 1) * (isBoss ? 0.9 : 1);
+    const spd = lvl.speedMult * (rageMode ? 1.18 : 1) * (isBoss ? 0.88 : 1);
 
-    const lvlRank = isSurvival() ? 3 : ((save.diff || 0) * 5 + (save.selLvl || 1));
-    const waveAmp = lvlRank >= 2 ? Math.min(22, 6 + lvlRank * 1.4) : 0;
-    const waveFreq = 2.2 + Math.random() * 1.6;
+    const lvlRank = isSurvival() ? 4 : (save.selLvl || 1);
+    const waveAmp = lvlRank >= 2 ? Math.min(12, 4 + lvlRank * 1.5) : 0;
+    const waveFreq = 1.6 + Math.random() * 0.9;
     const phase = Math.random() * Math.PI * 2;
-    const jukeCd = lvlRank >= 4 ? (2.6 - Math.min(1.2, lvlRank * 0.08)) : 99;
+    const jukeCd = lvlRank >= 4 ? (3.8 + Math.random() * 1.6) : 99;
 
     if (viewMode === '2d') {
       targets.push({
@@ -494,7 +503,7 @@
     ammo--; shotsCount++; renderAmmo(); shake = t.isBoss ? 42 : 30;
     hitFlashTimer = 0.16; $('crosshair').classList.add('hit-flash');
     const dmg = save.upg.dmg || 1;
-    const mult = getCurDiff().scoreMult;
+    const mult = isSurvival() ? (getCurLvl().scoreMult || 1) : 1;
 
     if (t.type === 'zero') {
       combo = 1; GameSFX.zero(); spawnBurst(t);
@@ -549,33 +558,27 @@
 
     const goal = getGoalScore();
     const passed = !isSurvival() && score >= goal;
-    const curD = save.diff || 0;
 
     if (!isSurvival() && goal > 0) {
       const cleanScore = Math.max(0, score - bossBonusScore);
       const ratio = cleanScore / goal;
       let sf = save.skillFactor || 1.0;
-      if (ratio >= 1.35) sf = Math.min(1.75, +(sf + 0.1).toFixed(2));
-      else if (ratio < 0.85) sf = Math.max(0.8, +(sf - 0.08).toFixed(2));
+      if (ratio >= 1.35) sf = Math.min(1.65, +(sf + 0.08).toFixed(2));
+      else if (ratio < 0.85) sf = Math.max(0.85, +(sf - 0.06).toFixed(2));
       save.skillFactor = sf;
 
       if (passed) {
-        save.nextGoalByDiff = save.nextGoalByDiff || {};
-        const stepMin = [65, 110, 170][curD] || 65;
-        save.nextGoalByDiff[curD] = Math.max(goal + stepMin, Math.round(cleanScore * 0.85));
+        save.nextGoal = Math.max(goal + 65, Math.round(cleanScore * 0.85));
       }
     }
 
     if (passed) {
       if (save.selLvl < CFG.levels.length) {
-        save.unlockedByDiff[curD] = Math.max(save.unlockedByDiff[curD] || 1, save.selLvl + 1);
+        save.unlockedLvl = Math.max(save.unlockedLvl || 1, save.selLvl + 1);
         save.selLvl += 1;
-      } else if (curD < CFG.difficulties.length - 1) {
-        save.diff = curD + 1;
-        save.unlockedDiff = Math.max(save.unlockedDiff || 0, save.diff);
-        save.selLvl = 1;
       } else {
         save.survivalUnlocked = true;
+        save.selLvl = 'survival';
       }
     }
 
@@ -624,12 +627,9 @@
         if (targetEpoch > (save.lastResetEpoch || 0)) {
           localStorage.removeItem('neon_save');
           localStorage.removeItem('neon_game_cfg');
-          save.totalXp = 0; save.wallet = 0; save.unlockedDiff = 0; save.diff = 0;
-          save.unlockedByDiff = { 0: 1, 1: 1, 2: 1 }; save.selLvl = 1;
-          save.skillFactor = 1.0; save.goalBoost = 1.0;
-          save.upg = { dmg: 1, reload: 1, fire: 1 };
-          save.lastResetEpoch = data.resetEpoch;
-          saveState();
+          localStorage.setItem('neon_save', JSON.stringify({ lastResetEpoch: targetEpoch }));
+          location.reload();
+          return;
         }
         if (Array.isArray(data.top)) onlineTop = data.top;
         renderMenu();
@@ -683,6 +683,10 @@
   function drawScene(dt) {
     ctx.clearRect(0, 0, W, H);
     let sx = 0, sy = 0;
+    if (rageShakeTimer > 0) {
+      rageShakeTimer -= dt;
+      shake = Math.max(shake, 26);
+    }
     if (shake > 0.2) {
       sx = (Math.random() - 0.5) * shake; sy = (Math.random() - 0.5) * shake;
       shake *= 0.86;

@@ -102,32 +102,30 @@ window.GameSFX = {
     this.unlock();
     if (this.muted || !this.ctx) return;
     const now = this.ctx.currentTime;
-    const click = (t, f1, f2, vol) => {
+    const ticks = 6;
+    const step = (durSec * 0.82) / ticks;
+    for (let i = 0; i < ticks; i++) {
+      const t = now + i * step;
       const o = this.ctx.createOscillator();
       const g = this.ctx.createGain();
-      o.type = 'square';
-      o.frequency.setValueAtTime(f1, t);
-      o.frequency.exponentialRampToValueAtTime(f2, t + 0.055);
-      g.gain.setValueAtTime(vol, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+      o.type = 'sine';
+      const pitch = 780 + i * 95;
+      o.frequency.setValueAtTime(pitch, t);
+      o.frequency.exponentialRampToValueAtTime(pitch * 0.65, t + 0.032);
+      g.gain.setValueAtTime(0.18, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.036);
       o.connect(g); g.connect(this.ctx.destination);
-      o.start(t); o.stop(t + 0.065);
-    };
-    // 1. Щелчок выброса пустой обоймы
-    click(now, 420, 140, 0.18);
-    // 2. Плавный набор заряда батареи
-    const hum = this.ctx.createOscillator();
-    const gHum = this.ctx.createGain();
-    hum.type = 'sine';
-    hum.frequency.setValueAtTime(110, now + 0.08);
-    hum.frequency.exponentialRampToValueAtTime(340, now + durSec * 0.88);
-    gHum.gain.setValueAtTime(0.09, now + 0.08);
-    gHum.gain.exponentialRampToValueAtTime(0.001, now + durSec * 0.9);
-    hum.connect(gHum); gHum.connect(this.ctx.destination);
-    hum.start(now + 0.08); hum.stop(now + durSec * 0.92);
-    // 3. Двойной металлический щелчок фиксации новой обоймы и досыла
-    const tEnd = now + Math.max(0.25, durSec - 0.14);
-    click(tEnd, 280, 620, 0.22);
-    click(tEnd + 0.07, 520, 920, 0.24);
+      o.start(t); o.stop(t + 0.04);
+    }
+    const tEnd = now + Math.max(0.25, durSec - 0.08);
+    const oEnd = this.ctx.createOscillator();
+    const gEnd = this.ctx.createGain();
+    oEnd.type = 'triangle';
+    oEnd.frequency.setValueAtTime(1100, tEnd);
+    oEnd.frequency.exponentialRampToValueAtTime(1550, tEnd + 0.06);
+    gEnd.gain.setValueAtTime(0.24, tEnd);
+    gEnd.gain.exponentialRampToValueAtTime(0.001, tEnd + 0.07);
+    oEnd.connect(gEnd); gEnd.connect(this.ctx.destination);
+    oEnd.start(tEnd); oEnd.stop(tEnd + 0.075);
   }
 };

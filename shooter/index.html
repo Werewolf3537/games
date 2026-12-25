@@ -51,12 +51,12 @@
     <div id="ammo-slots"></div>
   </div>
 
-  <!-- Главное меню / Итоги / Прокачка / Рейтинг -->
+  <!-- Главное меню -->
   <div id="overlay" class="modal">
     <div class="card" id="menu-card">
       <div class="card-head">
         <h1 id="modal-title">SHOOTER</h1>
-        <button id="btn-start" class="primary start-top">СТАРТ: УР. 1 (I. НЕОН)</button>
+        <button id="btn-challenge" class="share-top">⚔ ПОДЕЛИТЬСЯ ИГРОЙ</button>
       </div>
 
       <!-- Никнейм и Кошелёк очков -->
@@ -65,39 +65,20 @@
         <div class="wallet">Очки: <b id="wallet-pts">0</b></div>
       </div>
 
-      <!-- Единый блок: Вкладки кругов сложности + заливка уровней -->
-      <div class="diff-shell d-0" id="diff-shell">
-        <div class="diff-track" id="diff-track"></div>
-        <div class="diff-body">
-          <div class="lvl-grid" id="lvl-grid"></div>
-        </div>
+      <button id="btn-start" class="primary" style="margin-bottom:10px;">СТАРТ: УРОВЕНЬ 1</button>
+
+      <!-- Уровни 1-5 и Выживание -->
+      <div class="settings-block">
+        <div class="lvl-grid" id="lvl-grid"></div>
       </div>
 
-      <!-- Прокачка оружия -->
+      <!-- Бесконечная прокачка оружия -->
       <div class="settings-block">
         <label>Улучшение оружия:</label>
         <div class="upg-list" id="upg-list"></div>
       </div>
 
-      <!-- Формат игры и Расположение обоймы -->
-      <div class="two-cols">
-        <div class="settings-block" style="margin:0;">
-          <label>Формат игры:</label>
-          <div class="pos-grid" id="mode-grid" style="margin-top:5px;">
-            <button data-mode="3d" class="active">3D 360°</button>
-            <button data-mode="2d">2D</button>
-          </div>
-        </div>
-        <div class="settings-block" style="margin:0;">
-          <label>Расположение обоймы:</label>
-          <div class="pos-grid" id="pos-grid" style="margin-top:5px;">
-            <button data-pos="pos-left">↙ Слева</button>
-            <button data-pos="pos-right" class="active">Справа ↘</button>
-          </div>
-        </div>
-      </div>
-
-      <button id="btn-challenge" class="share-btn">⚔ ПОДЕЛИТЬСЯ ИГРОЙ / ВЫЗОВ ДРУГУ</button>
+      <button id="btn-open-ctrl" class="ctrl-open-btn">⚙ НАСТРОЙКИ УПРАВЛЕНИЯ (2D / 3D / ПРИЦЕЛ)</button>
 
       <!-- ТОП-15 игроков -->
       <div class="settings-block" style="margin-bottom:0;">
@@ -107,15 +88,47 @@
     </div>
   </div>
 
-  <!-- Итоги раунда (показываются перед возвратом в меню) -->
+  <!-- Окно настроек управления -->
+  <div id="ctrl-modal" class="modal hidden">
+    <div class="card" style="max-width:360px;">
+      <div class="card-head">
+        <h2 style="font-size:16px; color:#00f5d4;">⚙ Настройки управления</h2>
+      </div>
+      <div class="settings-block">
+        <label>Формат игры:</label>
+        <div class="pos-grid" id="mode-grid" style="margin-top:5px;">
+          <button data-mode="3d" class="active">3D 360°</button>
+          <button data-mode="2d">2D</button>
+        </div>
+      </div>
+      <div class="settings-block">
+        <label>Расположение обоймы:</label>
+        <div class="pos-grid" id="pos-grid" style="margin-top:5px;">
+          <button data-pos="pos-left">↙ Слева</button>
+          <button data-pos="pos-right" class="active">Справа ↘</button>
+        </div>
+      </div>
+      <div class="settings-block">
+        <label style="display:flex; justify-content:space-between;">Чувствительность 3D: <b id="val-sens-3d" style="color:#00f5d4;">100%</b></label>
+        <input type="range" id="in-sens-3d" min="50" max="220" step="5" value="100" style="width:100%; margin-top:5px; accent-color:#00f5d4;">
+      </div>
+      <div class="settings-block">
+        <label style="display:flex; justify-content:space-between;">Чувствительность 2D: <b id="val-sens-2d" style="color:#00f5d4;">100%</b></label>
+        <input type="range" id="in-sens-2d" min="50" max="220" step="5" value="100" style="width:100%; margin-top:5px; accent-color:#00f5d4;">
+      </div>
+      <button id="btn-close-ctrl" class="primary">ГОТОВО</button>
+    </div>
+  </div>
+
+  <!-- Итоги раунда -->
   <div id="round-modal" class="modal hidden">
     <div class="card" style="max-width:360px; text-align:center;">
       <h2 id="rm-status" style="font-size:18px; color:#00f5d4; margin-bottom:10px;">РАУНД ЗАВЕРШЁН</h2>
       <div class="rm-grid">
         <div class="rm-row"><span>Набрано баллов:</span><b id="rm-score" style="color:#ffbe0b; font-size:16px;">0</b></div>
         <div class="rm-row"><span>Количество выстрелов:</span><b id="rm-shots">0</b></div>
-        <div class="rm-row"><span>Убито простых:</span><b id="rm-normal">0</b></div>
-        <div class="rm-row"><span>Убито злых:</span><b id="rm-angry" style="color:#ff2a55;">0</b></div>
+        <div class="rm-row"><span>Убито:</span><b id="rm-normal">0</b></div>
+        <div class="rm-row"><span>Убито ЯРОСТЬ:</span><b id="rm-angry" style="color:#ff2a55;">0</b></div>
         <div class="rm-row"><span>Убито БОССОВ:</span><b id="rm-boss" style="color:#ffaa44;">0</b></div>
       </div>
       <button id="btn-rm-next" class="primary" style="margin-top:12px;">ПРОДОЛЖИТЬ</button>
