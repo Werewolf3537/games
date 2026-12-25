@@ -10,7 +10,7 @@
   let lockTarget = null, lockTime = 0, lastFrame = 0, spawnTimer = 0;
   let shake = 0, emptyBeepCd = 0, hitFlashTimer = 0, survivalElapsed = 0, bossBonusScore = 0;
   let shotsCount = 0, killNormal = 0, killAngry = 0, killBoss = 0;
-  let rageMode = false, rageBannerTimer = 0, rageShakeTimer = 0;
+  let rageMode = false, rageBannerTimer = 0, rageShakeTimer = 0, testMode = false;
   let glState = null, challengeGoal = 0;
 
   const urlParams = new URLSearchParams(location.search);
@@ -175,6 +175,7 @@
   }
 
   function getCurLvl() {
+    if (testMode) return CFG.levels[0];
     if (isSurvival()) {
       const wave = Math.floor(survivalElapsed / 22);
       const ptsBoost = Math.floor(score / 400);
@@ -197,6 +198,7 @@
     return Math.max(stepGoal, save.nextGoal || 150);
   }
   function updateGoalUI() {
+    if (testMode) { $('goal-wrap').innerHTML = 'Режим: <b>🎯 Тест управления</b>'; return; }
     $('goal-wrap').innerHTML = isSurvival() ? 'Режим: <b>∞ Выживание (+часы)</b>' : `Цель: <b id="goal-score">${getGoalScore()}</b>`;
   }
 
@@ -344,6 +346,22 @@
     });
     if ($('btn-open-ctrl')) $('btn-open-ctrl').onclick = () => $('ctrl-modal').classList.remove('hidden');
     if ($('btn-close-ctrl')) $('btn-close-ctrl').onclick = () => $('ctrl-modal').classList.add('hidden');
+    if ($('btn-test-ctrl')) {
+      $('btn-test-ctrl').onclick = () => {
+        GameSFX.unlock();
+        $('ctrl-modal').classList.add('hidden');
+        startGame(true);
+      };
+    }
+    if ($('btn-exit-test')) {
+      $('btn-exit-test').onclick = () => {
+        playing = false; testMode = false; document.body.style.cursor = '';
+        $('btn-exit-test').classList.add('hidden');
+        renderMenu();
+        $('overlay').classList.remove('hidden');
+        $('ctrl-modal').classList.remove('hidden');
+      };
+    }
     if ($('in-sens-3d')) {
       $('in-sens-3d').value = save.sens3d || 100;
       $('val-sens-3d').textContent = (save.sens3d || 100) + '%';
@@ -385,6 +403,17 @@
   function setupControls() {
     window.addEventListener('resize', resize);
     cvs.addEventListener('contextmenu', e => e.preventDefault());
+    let touchStartY = 0;
+    document.addEventListener('touchstart', e => {
+      touchStartY = e.touches[0]?.clientY || 0;
+      lockMaxSheet();
+    }, { passive: true });
+    document.addEventListener('touchmove', e => {
+      const card = e.target.closest('.card');
+      if (!card) { e.preventDefault(); return; }
+      const dy = (e.touches[0]?.clientY || 0) - touchStartY;
+      if (card.scrollTop <= 0 && dy > 0) e.preventDefault();
+    }, { passive: false });
     cvs.addEventListener('touchstart', e => {
       e.preventDefault();
       lockMaxSheet();
@@ -413,7 +442,8 @@
 
     $('btn-start').onclick = () => { GameSFX.unlock(); startGame(); };
     $('btn-settings').onclick = () => {
-      playing = false; document.body.style.cursor = '';
+      playing = false; testMode = false; document.body.style.cursor = '';
+      $('btn-exit-test')?.classList.add('hidden');
       renderMenu(); $('overlay').classList.remove('hidden');
     };
     $('btn-sound').onclick = () => {
@@ -441,16 +471,18 @@
     updateGoalUI();
   }
 
-  function startGame() {
+  function startGame(isTest = false) {
+    testMode = !!isTest;
     lockMaxSheet();
     reloadAssets(true);
-    score = 0; combo = 1; timeLeft = CFG.roundTime; ammo = CFG.maxAmmo; reloading = false;
+    score = 0; combo = 1; timeLeft = testMode ? 99 : CFG.roundTime; ammo = CFG.maxAmmo; reloading = false;
     survivalElapsed = 0; hitFlashTimer = 0; bossBonusScore = 0;
     shotsCount = 0; killNormal = 0; killAngry = 0; killBoss = 0;
     rageMode = false; rageBannerTimer = 0;
     lon = 0; lat = 0; aimX = 0; aimY = 0;
     targets.length = 0; particles.length = 0; popups.length = 0;
     updateGoalUI();
+    $('btn-exit-test')?.classList.toggle('hidden', !testMode);
     $('overlay').classList.add('hidden');
     $('round-modal')?.classList.add('hidden');
     updateHUD(); renderAmmo(); playing = true;
@@ -575,7 +607,7 @@
     const pts = Math.max(1, Math.round(basePts * (1 + (combo - 1) * 0.25) * mult * (rageMode ? 1.5 : 1)));
     score += pts; combo = Math.min(8, combo + 1);
     if (t.isBoss) bossBonusScore += pts;
-    if (!isSurvival() && !rageMode && score >= getGoalScore()) triggerRage(true);
+    if (!testMode && !isSurvival() && !rageMode && score >= getGoalScore()) triggerRage(true);
 
     if (t.type === 'clock') {
       timeLeft = Math.min(CFG.roundTime + 20, timeLeft + 4); GameSFX.bonus();
@@ -592,6 +624,14 @@
 
   function finishRound() {
     playing = false; timeLeft = 0; document.body.style.cursor = '';
+    $('btn-exit-test')?.classList.add('hidden');
+    if (testMode) {
+      testMode = false;
+      renderMenu();
+      $('overlay').classList.remove('hidden');
+      $('ctrl-modal').classList.remove('hidden');
+      return;
+    }
     save.totalXp += score; save.wallet += score;
 
     const goal = getGoalScore();
@@ -859,7 +899,7 @@
       rageBannerTimer -= dt;
       ctx.save(); ctx.font = '900 24px system-ui, sans-serif'; ctx.textAlign = 'center';
       ctx.fillStyle = '#ffbe0b'; ctx.shadowColor = '#ff1e42'; ctx.shadowBlur = 18;
-      ctx.fillText('🔥 ЯРОСТЬ! +10с · ОЧКИ x1.5 🔥', W / 2, H * 0.24);
+      ctx.fillText('🔥 ЯРОСТЬ! +17с · ОЧКИ x1.5 🔥', W / 2, H * 0.24);
       ctx.restore();
     }
     if (playing) {

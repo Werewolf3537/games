@@ -38,6 +38,7 @@
     <div id="nixie-timer" aria-label="Время">45</div>
 
     <div class="top-btns">
+      <button id="btn-exit-test" class="hidden" title="Вернуться в настройки" style="width:auto; padding:0 10px; background:#ff2a85; border-color:#ff2a85; font-size:12px; font-weight:800;">↩ В настройки</button>
       <button id="btn-sound" title="Звук">🔊</button>
       <button id="btn-settings" title="Меню и Прокачка">⚙</button>
     </div>
@@ -117,7 +118,10 @@
         <label style="display:flex; justify-content:space-between;">Чувствительность 2D: <b id="val-sens-2d" style="color:#00f5d4;">100%</b></label>
         <input type="range" id="in-sens-2d" min="50" max="220" step="5" value="100" style="width:100%; margin-top:5px; accent-color:#00f5d4;">
       </div>
-      <button id="btn-close-ctrl" class="primary">ГОТОВО</button>
+      <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px;">
+        <button id="btn-test-ctrl" class="primary" style="background:linear-gradient(90deg,#00bbf9,#00f5d4); color:#070212;">🎯 ТЕСТ</button>
+        <button id="btn-close-ctrl" class="primary">ГОТОВО</button>
+      </div>
     </div>
   </div>
 
