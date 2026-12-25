@@ -27,42 +27,42 @@ window.DEFAULT_CONFIG = {
     {
       "id": 1,
       "name": "Ур. 1: Переулок",
-      "targetScore": 260,
+      "targetScore": 220,
       "baseHp": 1,
-      "speedMult": 0.92,
+      "speedMult": 0.78,
       "zeroChance": 0.12
     },
     {
       "id": 2,
       "name": "Ур. 2: Крыши",
-      "targetScore": 440,
-      "baseHp": 2,
-      "speedMult": 1.06,
-      "zeroChance": 0.15
+      "targetScore": 340,
+      "baseHp": 1,
+      "speedMult": 0.81,
+      "zeroChance": 0.14
     },
     {
       "id": 3,
       "name": "Ур. 3: Рынок",
-      "targetScore": 680,
+      "targetScore": 480,
       "baseHp": 2,
-      "speedMult": 1.18,
-      "zeroChance": 0.18
+      "speedMult": 0.84,
+      "zeroChance": 0.16
     },
     {
       "id": 4,
       "name": "Ур. 4: Храм",
-      "targetScore": 980,
-      "baseHp": 3,
-      "speedMult": 1.3,
-      "zeroChance": 0.2
+      "targetScore": 640,
+      "baseHp": 2,
+      "speedMult": 0.88,
+      "zeroChance": 0.17
     },
     {
       "id": 5,
       "name": "Ур. 5: Цитадель",
-      "targetScore": 1350,
-      "baseHp": 4,
-      "speedMult": 1.42,
-      "zeroChance": 0.22
+      "targetScore": 820,
+      "baseHp": 2,
+      "speedMult": 0.91,
+      "zeroChance": 0.18
     }
   ],
   "bots": {
@@ -79,20 +79,20 @@ window.DEFAULT_CONFIG = {
   "upgrades": {
     "dmg": {
       "name": "Мощность выстрела",
-      "baseCost": 700,
-      "stepCost": 850,
+      "baseCost": 420,
+      "stepCost": 520,
       "maxLvl": 10
     },
     "reload": {
       "name": "Перезарядка",
-      "baseCost": 600,
-      "stepCost": 750,
+      "baseCost": 360,
+      "stepCost": 450,
       "maxLvl": 10
     },
     "fire": {
       "name": "Скорострельность",
-      "baseCost": 750,
-      "stepCost": 900,
+      "baseCost": 450,
+      "stepCost": 550,
       "maxLvl": 10
     }
   },

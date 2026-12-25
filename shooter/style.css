@@ -163,7 +163,7 @@ button.share-top {
 .wallet { background: #0e2e24; border: 1px solid #00ff66; padding: 8px 10px; border-radius: 8px; font-size: 12px; color: #00ff66; font-weight: 800; white-space: nowrap; }
 .settings-block { margin-bottom: 10px; font-size: 11px; color: #a899c9; }
 
-.lvl-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; max-height: 148px; overflow-y: auto; padding-right: 2px; }
+.lvl-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .lvl-grid button {
   padding: 9px 4px; border-radius: 8px; border: 1px solid #3c1e70;
   background: #1d0e3d; color: #fff; font-weight: 800; font-size: 12px; cursor: pointer; line-height: 1.2;

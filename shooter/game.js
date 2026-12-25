@@ -40,6 +40,9 @@
   if (save.survivalUnlocked && save.unlockedLvl < 6) save.unlockedLvl = 6;
   if (save.selLvl === 'survival') save.selLvl = save.unlockedLvl || 6;
   if (!save.skillFactor) save.skillFactor = 1.0;
+  if (!save.hpAdapt) save.hpAdapt = 1.0;
+  if (!save.spdAdapt) save.spdAdapt = 1.0;
+  if (!save.failStreak) save.failStreak = 0;
   if (!save.nextGoal) save.nextGoal = save.nextGoalByDiff?.[0] || 150;
   if (!save.sens3d || save.sens3d < 80 || save.sens3d > 120) save.sens3d = 100;
   if (!save.sens2d || save.sens2d < 80 || save.sens2d > 120 || save.sens2dVer !== 2) {
@@ -199,21 +202,17 @@
   function getCurLvl() {
     if (testMode) return CFG.levels[0];
     const lvlNum = getLvlNum();
-    if (lvlNum <= CFG.levels.length) {
-      return CFG.levels[lvlNum - 1] || CFG.levels[0];
-    }
-    // Автогенерация уровней 6+ с плавным ростом сложности и фишками часов
-    const extra = lvlNum - CFG.levels.length;
-    const last = CFG.levels[CFG.levels.length - 1] || { baseHp: 4, speedMult: 1.2, zeroChance: 0.2 };
-    const dmgLvl = save.upg.dmg || 1;
-    const rawHp = (last.baseHp + extra * 0.65) * (1 + Math.max(0, dmgLvl - 3) * 0.12);
-    const timeEase = timeLeft < 10 ? 0.86 : 1.0;
+    const hpAdapt = save.hpAdapt || 1.0;
+    const spdAdapt = save.spdAdapt || 1.0;
+    // Базовая формула: от уровня к уровню HP растёт на +10%, скорость на +4% (с учётом снижения старта на 15%)
+    const lvlHp = Math.pow(1.10, lvlNum - 1) * hpAdapt;
+    const lvlSpd = 0.78 * Math.pow(1.04, lvlNum - 1) * spdAdapt;
     return {
       id: lvlNum,
-      baseHp: Math.max(4, Math.min(120, Math.round(rawHp))),
-      speedMult: Math.min(1.36, (last.speedMult + extra * 0.015) * timeEase),
-      scoreMult: +Math.min(3.0, 1 + extra * 0.08).toFixed(2),
-      zeroChance: timeLeft < 10 ? 0.1 : Math.min(0.24, last.zeroChance + extra * 0.004)
+      baseHp: Math.max(1, Math.min(150, Math.round(lvlHp))),
+      speedMult: Math.max(0.55, Math.min(1.45, +lvlSpd.toFixed(3))),
+      scoreMult: +(1 + (lvlNum - 1) * 0.12).toFixed(2),
+      zeroChance: Math.min(0.22, 0.11 + (lvlNum - 1) * 0.008)
     };
   }
 
@@ -234,8 +233,7 @@
     if (tutMode) { $('goal-wrap').innerHTML = 'Режим: <b>🎓 Обучение</b>'; return; }
     if (testMode) { $('goal-wrap').innerHTML = 'Режим: <b>🎯 Тест управления</b>'; return; }
     const lvlNum = getLvlNum();
-    const clockTag = lvlNum >= 6 ? ' · ⏳' : '';
-    $('goal-wrap').innerHTML = `Ур. <b>${lvlNum}</b>${clockTag} · Цель: <b id="goal-score">${getGoalScore()}</b>`;
+    $('goal-wrap').innerHTML = `Ур. <b>${lvlNum}</b> · Цель: <b id="goal-score">${getGoalScore()}</b>`;
   }
   function updateBerserkUI() {
     const active = berserkTimer > 0;
@@ -294,15 +292,15 @@
 
     const lGrid = $('lvl-grid'); lGrid.innerHTML = '';
     const maxUnlocked = Math.max(1, save.unlockedLvl || 1);
-    const totalShown = Math.max(6, maxUnlocked + 1);
-    for (let id = 1; id <= totalShown; id++) {
+    // Всегда 2 строки по 3 уровня: 1..6, при прохождении 6-го сдвигается на 4..9, далее 7..12 и т.д.
+    const startLvl = maxUnlocked <= 6 ? 1 : (1 + Math.floor((maxUnlocked - 4) / 3) * 3);
+    for (let id = startLvl; id < startLvl + 6; id++) {
       const b = document.createElement('button');
       const locked = id > maxUnlocked;
-      const hasClock = id >= 6;
-      b.innerHTML = `${locked ? '🔒 ' : ''}Уровень ${id}${hasClock ? '<small>+Часы ⏳</small>' : ''}`;
+      b.innerHTML = `${locked ? '🔒 ' : ''}Уровень ${id}`;
       b.disabled = locked;
       b.classList.toggle('active', id === getLvlNum());
-      if (hasClock && !locked) b.classList.add('bonus-lvl');
+      if (id >= 6 && !locked) b.classList.add('bonus-lvl');
       b.onclick = () => { save.selLvl = id; saveState(); renderMenu(); };
       lGrid.appendChild(b);
     }
@@ -844,15 +842,13 @@
     const poolSpr = type === 'clock' ? spriteBank.clocks : (type === 'zero' ? spriteBank.zeros : normPool);
     const sprHolder = poolSpr[Math.floor(Math.random() * poolSpr.length)];
 
-    // Влияние прокачки оружия: мощное оружие ощутимо облегчает старт, а затем волна снова подтягивает HP
-    const dmgLvl = save.upg.dmg || 1;
-    const upgEase = Math.max(0.55, 1 - (dmgLvl - 1) * 0.06);
-    const rageHpMult = (rageMode && type === 'normal') ? 2 : 1;
-    const heavyMult = inBerserk ? 1.5 : 1;
-    const baseHp = Math.max(inBerserk ? 2 : 1, Math.round(lvl.baseHp * upgEase * (0.9 + skill * 0.1) * rageHpMult * heavyMult));
-    const maxHp = type === 'zero' ? 1 : (type === 'clock' ? clockHp : (isBoss ? Math.max(6, baseHp * 5) : baseHp));
+    const rageHpMult = (rageMode && type === 'normal') ? 1.5 : 1;
+    const bskHpMult = (inBerserk && type === 'normal') ? 1.5 : 1;
+    const baseHp = Math.max(inBerserk ? 2 : 1, Math.round(lvl.baseHp * rageHpMult * bskHpMult));
+    const maxHp = type === 'zero' ? 1 : (type === 'clock' ? clockHp : (isBoss ? Math.max(5, baseHp * 4) : baseHp));
     const baseSz = (isBoss ? 124 : (type === 'clock' ? (76 + clockHp * 6) : 92)) * (u.targetScale || 1);
-    const spd = lvl.speedMult * (rageMode ? 1.14 : 1) * (isBoss ? 0.85 : 1);
+    // Единая скорость для всех целей на уровне (без бешеного разгона боссов)
+    const spd = lvl.speedMult;
 
     const lvlRank = Math.min(5, getLvlNum());
     const waveAmp = lvlRank >= 2 ? Math.min(10, 3.5 + lvlRank * 1.2) : 0;
@@ -950,8 +946,8 @@
           ? Math.max(-64, Math.min(64, t.lon + (Math.random() < 0.5 ? -dash : dash)))
           : normLon(t.lon + (Math.random() < 0.5 ? -dash : dash));
         t.lat = Math.max(-24, Math.min(24, t.lat + (Math.random() < 0.5 ? -6 : 6)));
-        t.vLon = -t.vLon * 1.06;
-        t.vLat = (Math.random() - 0.5) * 18;
+        t.vLon = -t.vLon;
+        t.vLat = -t.vLat;
         popups.push({ lon: t.lon, lat: t.lat + 4, text: 'РЫВОК!', col: '#ffbe0b', life: 0.75 });
       }
       return;
@@ -967,7 +963,7 @@
     const basePts = t.type === 'clock'
       ? ((12 + effHp * 3) * (t.isBoss ? 1.8 : 1))
       : ((8 + effHp * 2 + lvlFlat) * (t.isBoss ? 2 : 1));
-    const bonusMult = 1 + (combo - 1) * 0.1 + (rageMode ? 0.25 : 0) + (berserkTimer > 0 ? 0.5 : 0);
+    const bonusMult = (1 + (combo - 1) * 0.1 + (rageMode ? 0.25 : 0)) * (berserkTimer > 0 ? 2 : 1);
     const pts = Math.max(5, Math.round(basePts * bonusMult * mult));
     score += pts; combo = Math.min(6, combo + 1);
     if (t.type === 'normal') addBerserkCharge(22);
@@ -1010,26 +1006,27 @@
     const goal = getGoalScore();
     const passed = score >= goal;
 
-    if (goal > 0) {
-      const cleanScore = Math.max(0, score - bossBonusScore);
-      const ratio = cleanScore / goal;
-      let sf = save.skillFactor || 1.0;
-      if (ratio >= 1.35) sf = Math.min(1.65, +(sf + 0.08).toFixed(2));
-      else if (ratio < 0.85) sf = Math.max(0.85, +(sf - 0.06).toFixed(2));
-      save.skillFactor = sf;
-
-      if (passed && lvlNum >= (save.unlockedLvl || 1)) {
-        const nextStep = 150 + lvlNum * 95;
-        save.nextGoal = Math.max(nextStep, Math.min(goal + 220, Math.round(cleanScore * 0.74)));
-      } else if (!passed && lvlNum === (save.unlockedLvl || 1)) {
-        const minStep = 150 + (lvlNum - 1) * 95;
-        save.nextGoal = Math.max(minStep, Math.round(goal * 0.88));
-      }
-    }
-
     if (passed) {
+      save.failStreak = 0;
+      save.hpAdapt = Math.min(2.2, +((save.hpAdapt || 1.0) * 1.04).toFixed(3));
+      save.spdAdapt = Math.min(1.4, +((save.spdAdapt || 1.0) * 1.02).toFixed(3));
+      if (lvlNum >= (save.unlockedLvl || 1)) {
+        const nextStep = 150 + lvlNum * 95;
+        save.nextGoal = Math.max(nextStep, Math.min(goal + 200, Math.round(score * 0.72)));
+      }
       save.unlockedLvl = Math.max(save.unlockedLvl || 1, lvlNum + 1);
       save.selLvl = lvlNum + 1;
+    } else {
+      save.failStreak = (save.failStreak || 0) + 1;
+      // 1-е поражение: снижаем скорость; 2-е и далее: снижаем и скорость, и HP (опыт не падает)
+      save.spdAdapt = Math.max(0.65, +((save.spdAdapt || 1.0) * 0.93).toFixed(3));
+      if (save.failStreak >= 2) {
+        save.hpAdapt = Math.max(0.6, +((save.hpAdapt || 1.0) * 0.88).toFixed(3));
+      }
+      if (lvlNum === (save.unlockedLvl || 1)) {
+        const minStep = 150 + (lvlNum - 1) * 85;
+        save.nextGoal = Math.max(minStep, Math.round(goal * 0.9));
+      }
     }
 
     saveState();
@@ -1184,8 +1181,10 @@
             ctx.fillStyle = grd;
             ctx.beginPath(); ctx.arc(pr.x, pr.y, sz * 0.85 * pulse, 0, Math.PI * 2); ctx.fill();
           }
-          ctx.shadowColor = t.staggered ? '#ff9e00' : (t.hitFlash > 0 ? '#00ff66' : (t.isBoss ? '#cd7f32' : (t.type === 'clock' ? '#ffbe0b' : (t.type === 'zero' ? '#ff0055' : (rageMode ? '#ff1e42' : '#00f5d4')))));
-          ctx.shadowBlur = t.staggered ? 36 : (t.hitFlash > 0 ? 30 : (t.isBoss || rageMode ? 26 : 16));
+          if (innerWidth > 900 || t.staggered || t.hitFlash > 0) {
+            ctx.shadowColor = t.staggered ? '#ff9e00' : (t.hitFlash > 0 ? '#00ff66' : (t.isBoss ? '#cd7f32' : (t.type === 'clock' ? '#ffbe0b' : (t.type === 'zero' ? '#ff0055' : (rageMode ? '#ff1e42' : '#00f5d4')))));
+            ctx.shadowBlur = t.staggered ? 22 : (t.hitFlash > 0 ? 18 : 14);
+          }
           ctx.drawImage(t.spr.img, pr.x - sz / 2, pr.y - sz / 2, sz, sz);
           if (t.staggered) {
             const frac = Math.max(0, t.staggerTimer / (t.staggerMax || 1.4));
