@@ -608,8 +608,18 @@
         })
       });
       const data = await resp.json();
-      if (data.ok && Array.isArray(data.top)) {
-        onlineTop = data.top;
+      if (data.ok) {
+        if (data.resetEpoch && data.resetEpoch > (save.lastResetEpoch || 0)) {
+          localStorage.removeItem('neon_save');
+          localStorage.removeItem('neon_game_cfg');
+          save.totalXp = 0; save.wallet = 0; save.unlockedDiff = 0; save.diff = 0;
+          save.unlockedByDiff = { 0: 1, 1: 1, 2: 1 }; save.selLvl = 1;
+          save.skillFactor = 1.0; save.goalBoost = 1.0;
+          save.upg = { dmg: 1, reload: 1, fire: 1 };
+          save.lastResetEpoch = data.resetEpoch;
+          saveState();
+        }
+        if (Array.isArray(data.top)) onlineTop = data.top;
         renderMenu();
       }
     } catch (e) {}
