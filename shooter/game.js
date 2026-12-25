@@ -311,7 +311,7 @@
     const uList = $('upg-list'); uList.innerHTML = '';
     Object.entries(CFG.upgrades).forEach(([key, u]) => {
       const cur = save.upg[key] || 1;
-      const cost = Math.round(u.baseCost + u.stepCost * (cur - 1) * (1 + (cur - 1) * 0.35));
+      const cost = Math.round(u.baseCost * 0.75 + u.stepCost * 0.7 * (cur - 1) * (1 + (cur - 1) * 0.22));
       const row = document.createElement('div'); row.className = 'upg-item';
       row.innerHTML = `<span>${u.name} (Ур. ${cur})</span>`;
       const btn = document.createElement('button');
@@ -605,13 +605,14 @@
         'Ведите пальцем по экрану — прицел сам откроет огонь при наведении на духа!',
         'Обойма почти пуста! Нажмите на обойму в углу экрана (или Пробел), чтобы перезарядить.',
         'Наведите прицел на Босса справа. Когда огонь прекратится и замигает «ТАП!!!», успейте тапнуть по нему за 5 сек (+3 патр. и +4с)!',
-        'Быстро сбейте 3 духов подряд, чтобы зарядить шкалу БЕРСЕРКА до 100% (бесконечные патроны и ×2 очки)!',
+        'Быстро сбейте 3 духов подряд, чтобы зарядить шкалу БЕРСЕРКА до 100%!',
+        '🔥 БЕРСЕРК АКТИВЕН! Бесконечные патроны и ×2 очки — сбивайте духов, пока не закончится шкала!',
         'Обучение пройдено! Вы готовы к бою — выберите действие ниже:'
       ];
-      $('tut-step').textContent = step <= 4 ? `ОБУЧЕНИЕ · ШАГ ${step} / 4` : 'ОБУЧЕНИЕ ЗАВЕРШЕНО';
+      $('tut-step').textContent = step <= 5 ? `ОБУЧЕНИЕ · ШАГ ${Math.min(4, step)} / 4` : 'ОБУЧЕНИЕ ЗАВЕРШЕНО';
       $('tut-text').textContent = steps[step] || '';
-      $('tut-end-btns')?.classList.toggle('hidden', step !== 5);
-      $('btn-skip-tut')?.classList.toggle('hidden', step === 5);
+      $('tut-end-btns')?.classList.toggle('hidden', step !== 6);
+      $('btn-skip-tut')?.classList.toggle('hidden', step === 6);
 
       const u = applyDeviceUI();
       const baseSz = 96 * (u.targetScale || 1);
@@ -642,6 +643,11 @@
           scale: 0.95, size: baseSz, vLon: 0, vLat: 0, waveAmp: 0, waveFreq: 1, phase: 0, jukeCd: 99, life: 999
         }));
       } else if (step === 5) {
+        for (let i = 0; i < 6; i++) {
+          spawnTarget(i, 6);
+          targets[targets.length - 1].scale = 0.85;
+        }
+      } else if (step === 6) {
         save.tutorialDone = true;
         saveState();
       }
@@ -754,11 +760,11 @@
     $('overlay').classList.add('hidden');
     $('round-modal')?.classList.add('hidden');
     updateHUD(); renderAmmo(); playing = true;
-    // Мгновенно заполняем поле при старте, чтобы не бродить по пустому экрану
-    const initCount = viewMode === '3d' ? 6 : 5;
+    // Мгновенно и равномерно заполняем поле по кругу/сетке, чтобы цели не кучковались
+    const initCount = viewMode === '3d' ? 7 : 6;
     for (let i = 0; i < initCount; i++) {
-      spawnTarget();
-      targets[targets.length - 1].scale = 0.75;
+      spawnTarget(i, initCount);
+      targets[targets.length - 1].scale = 0.8;
     }
   }
 
@@ -790,7 +796,7 @@
     $('ammo-count').textContent = reloading ? '...' : `${ammo} / ${CFG.maxAmmo}`;
   }
 
-  function spawnTarget() {
+  function spawnTarget(slotIdx = -1, slotTotal = 1) {
     const lvl = getCurLvl();
     const u = applyDeviceUI();
     const skill = save.skillFactor || 1.0;
@@ -839,17 +845,33 @@
     const jukeCd = lvlRank >= 4 ? (4.2 + Math.random() * 1.6) : 99;
 
     if (viewMode === '2d') {
+      const span = 128 / Math.max(1, slotTotal);
+      const tLon2d = slotIdx >= 0
+        ? (-64 + span * (slotIdx + 0.5) + (Math.random() - 0.5) * span * 0.4)
+        : (-66 + Math.random() * 132);
+      const tLat2d = slotIdx >= 0
+        ? (((slotIdx % 2 === 0 ? -1 : 1) * (8 + Math.random() * 14)))
+        : (-24 + Math.random() * 48);
       targets.push({
-        lon: -68 + Math.random() * 136, lat: -24 + Math.random() * 48,
+        lon: tLon2d, lat: tLat2d,
         type, isBoss, timeBonus, hits: 0, fading: false, spr: sprHolder, hp: maxHp, maxHp, hitFlash: 0, scale: 0.05, size: baseSz,
-        vLon: (Math.random() - 0.5) * 44 * spd, vLat: (Math.random() - 0.5) * 22 * spd,
-        waveAmp, waveFreq, phase, jukeCd, life: isBoss ? 999 : 18.5
+        vLon: (Math.random() < 0.5 ? -1 : 1) * (16 + Math.random() * 14) * spd,
+        vLat: (Math.random() - 0.5) * 18 * spd,
+        waveAmp, waveFreq, phase, jukeCd, life: isBoss ? 999 : 19.0
       });
       return;
     }
-    const side = Math.random() < 0.5 ? -1 : 1;
-    const tLon = normLon(lon + side * (30 + Math.random() * 150));
-    const tLat = -22 + Math.random() * 48;
+    let tLon;
+    if (slotIdx >= 0 && slotTotal > 1) {
+      const sector = 360 / slotTotal;
+      tLon = normLon(lon + 18 + sector * slotIdx + (Math.random() - 0.5) * sector * 0.45);
+    } else {
+      const side = Math.random() < 0.5 ? -1 : 1;
+      tLon = normLon(lon + side * (25 + Math.random() * 155));
+    }
+    const tLat = slotIdx >= 0
+      ? ((slotIdx % 3 - 1) * 14 + (Math.random() - 0.5) * 8)
+      : (-22 + Math.random() * 48);
     const dir = Math.random() < 0.5 ? -1 : 1;
     targets.push({
       lon: tLon, lat: tLat, type, isBoss, timeBonus, hits: 0, fading: false, spr: sprHolder, hp: maxHp, maxHp, hitFlash: 0,
@@ -923,11 +945,12 @@
     else if (t.type === 'normal' && rageMode) killAngry++;
     else if (t.type === 'normal') killNormal++;
 
+    const lvlScale = isSurvival() ? 1 : (1 + ((save.selLvl || 1) - 1) * 0.22);
     const basePts = t.type === 'clock'
-      ? (15 * t.maxHp * (t.isBoss ? 2.5 : 1))
-      : (9 * t.maxHp * (t.isBoss ? 2.5 : 1));
+      ? (16 * t.maxHp * (t.isBoss ? 2.5 : 1))
+      : (11 * t.maxHp * lvlScale * (t.isBoss ? 2.6 : 1));
     const bskMult = berserkTimer > 0 ? 2 : 1;
-    const pts = Math.max(1, Math.round(basePts * (1 + (combo - 1) * 0.2) * mult * (rageMode ? 1.5 : 1) * bskMult));
+    const pts = Math.max(1, Math.round(basePts * (1 + (combo - 1) * 0.22) * mult * (rageMode ? 1.5 : 1) * bskMult));
     score += pts; combo = Math.min(8, combo + 1);
     if (t.type === 'normal') addBerserkCharge(18);
     if (t.isBoss) bossBonusScore += pts;
@@ -949,7 +972,7 @@
 
     if (tutMode) {
       if (tutStep === 1 && targets.length === 0) setTimeout(() => setTutStep(2), 550);
-      else if (tutStep === 4 && berserkTimer > 0) setTimeout(() => setTutStep(5), 1100);
+      else if (tutStep === 4 && berserkTimer > 0) setTutStep(5, true);
     }
   }
 
@@ -984,10 +1007,11 @@
       save.skillFactor = sf;
 
       if (passed) {
-        save.nextGoal = Math.max(goal + 55, Math.round(cleanScore * 0.82));
+        const nextStep = 150 + (save.selLvl || 1) * 85;
+        save.nextGoal = Math.max(nextStep, Math.min(goal + 240, Math.round(cleanScore * 0.72)));
       } else {
         const minStep = 150 + ((save.selLvl || 1) - 1) * 65;
-        save.nextGoal = Math.max(minStep, Math.round(goal * 0.9));
+        save.nextGoal = Math.max(minStep, Math.round(goal * 0.88));
       }
     }
 
@@ -1283,9 +1307,20 @@
       if (berserkTimer > 0) {
         berserkTimer = Math.max(0, berserkTimer - dt);
         updateBerserkUI();
+        if (tutMode && tutStep === 5 && berserkTimer <= 0) {
+          setTutStep(6);
+        }
       } else if (berserkCharge > 0 && !tutMode) {
         berserkCharge = Math.max(0, berserkCharge - 8.5 * dt);
         updateBerserkUI();
+      }
+
+      if (tutMode && tutStep === 5 && berserkTimer > 0) {
+        spawnTimer -= dt;
+        if (spawnTimer <= 0 && targets.length < 7) {
+          spawnTarget();
+          spawnTimer = 0.45;
+        }
       }
 
       if (!tutMode) {
@@ -1300,8 +1335,8 @@
         updateHUD();
         spawnTimer -= dt;
         const skill = save.skillFactor || 1.0;
-        const maxT = Math.round((viewMode === '3d' ? 10 : 7) * Math.min(1.3, 0.85 + skill * 0.15));
-        const interval = (viewMode === '3d' ? 0.6 : 0.85) / (0.85 + skill * 0.15);
+        const maxT = Math.round((viewMode === '3d' ? 11 : 8) * Math.min(1.3, 0.85 + skill * 0.15));
+        const interval = (viewMode === '3d' ? 0.55 : 0.78) / (0.85 + skill * 0.15);
         if (spawnTimer <= 0 && targets.length < maxT) { spawnTarget(); spawnTimer = interval; }
       }
 
@@ -1330,7 +1365,7 @@
         } else {
           t.scale = Math.min(1, t.scale + dt * 1.4);
         }
-        if (tutMode) continue;
+        if (tutMode && tutStep !== 5) continue;
         t.phase = (t.phase || 0) + (t.waveFreq || 2.5) * dt;
         const waveVy = t.waveAmp ? Math.cos(t.phase) * t.waveAmp : 0;
         if (t.jukeCd && t.jukeCd < 50) {
