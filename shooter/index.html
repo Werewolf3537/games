@@ -24,6 +24,15 @@
 
   <div id="edge-left" class="edge-glow"></div>
   <div id="edge-right" class="edge-glow"></div>
+  <div id="berserk-vignette"></div>
+
+  <div id="tut-banner" class="hidden">
+    <div class="tut-head">
+      <span id="tut-step">ШАГ 1 / 5</span>
+      <button id="btn-skip-tut">Пропустить ✕</button>
+    </div>
+    <div id="tut-text">Ведите пальцем по экрану — прицел сам откроет огонь при наведении</div>
+  </div>
 
   <div id="crosshair">
     <div id="ch-low-txt">МАЛО ПАТРОНОВ</div>
@@ -39,6 +48,10 @@
     <div class="score-col">
       <div class="stat-val" id="score">0</div>
       <div class="stat-sub"><span class="stat-mult">x<span id="combo">1</span></span> · <span id="goal-wrap">Цель: <b id="goal-score">450</b></span></div>
+      <div id="berserk-wrap" title="Шкала Берсерка">
+        <div id="berserk-fill"></div>
+        <span id="berserk-lbl">🔥 БЕРСЕРК 0%</span>
+      </div>
     </div>
 
     <div id="nixie-timer" aria-label="Время">45</div>
@@ -132,9 +145,10 @@
         <label style="display:flex; justify-content:space-between;">Чувствительность 2D: <b id="val-sens-2d" style="color:#00f5d4;">100%</b></label>
         <input type="range" id="in-sens-2d" min="80" max="120" step="5" value="100" style="width:100%; margin-top:5px; accent-color:#00f5d4;">
       </div>
-      <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px;">
-        <button id="btn-test-ctrl" class="primary" style="background:linear-gradient(90deg,#00bbf9,#00f5d4); color:#070212;">🎯 ТЕСТ</button>
-        <button id="btn-close-ctrl" class="primary">ГОТОВО</button>
+      <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:6px;">
+        <button id="btn-tut-ctrl" class="primary" style="background:linear-gradient(90deg,#ff9e00,#ff5400); color:#fff; font-size:12px; padding:10px 4px;">🎓 ОБУЧЕНИЕ</button>
+        <button id="btn-test-ctrl" class="primary" style="background:linear-gradient(90deg,#00bbf9,#00f5d4); color:#070212; font-size:12px; padding:10px 4px;">🎯 ТЕСТ</button>
+        <button id="btn-close-ctrl" class="primary" style="font-size:12px; padding:10px 4px;">ГОТОВО</button>
       </div>
     </div>
   </div>

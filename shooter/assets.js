@@ -59,7 +59,8 @@ window.GameAssets = {
       normals: buildPool(a.targetsNormal, 'normal', false),
       angryNormals: buildPool(a.targetsNormal, 'normal', true),
       clocks: buildPool(a.targetsClock, 'clock', false),
-      zeros: buildPool(a.targetsZero, 'zero', false)
+      zeros: buildPool(a.targetsZero, 'zero', false),
+      bombs: [{ img: this.generateTarget('bomb', style, 0, tSet, false) }]
     };
   },
 
@@ -147,6 +148,16 @@ window.GameAssets = {
       ctx.beginPath(); ctx.arc(64, 66, 30, 0, Math.PI * 2); ctx.stroke();
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 4;
       ctx.beginPath(); ctx.moveTo(64, 66); ctx.lineTo(64, 43); ctx.moveTo(64, 66); ctx.lineTo(81, 66); ctx.stroke();
+      return c;
+    }
+
+    if (role === 'bomb') {
+      ctx.shadowColor = '#ff4500'; ctx.shadowBlur = 26;
+      ctx.fillStyle = '#2b0904'; ctx.strokeStyle = '#ff5400'; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.arc(64, 66, 35, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffbe0b';
+      ctx.beginPath(); ctx.moveTo(64, 42); ctx.lineTo(79, 68); ctx.lineTo(49, 68); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#1a0502'; ctx.fillRect(62, 51, 4, 9); ctx.fillRect(62, 62, 4, 3);
       return c;
     }
 
