@@ -20,6 +20,7 @@
   <div id="edge-right" class="edge-glow"></div>
 
   <div id="crosshair">
+    <div id="ch-low-txt">МАЛО ПАТРОНОВ</div>
     <div id="ch-reload"></div>
     <div class="ch-ban"></div>
     <span class="ch-line h"></span>
@@ -44,6 +45,7 @@
 
   <!-- Нижняя обойма -->
   <div id="ammo-box" class="pos-right" title="Нажмите или ПКМ/Пробел">
+    <div id="ammo-warn-txt">МАЛО ПАТРОНОВ</div>
     <div id="reload-bar"></div>
     <div id="ammo-count">9 / 9</div>
     <div id="ammo-slots"></div>
@@ -53,7 +55,8 @@
   <div id="overlay" class="modal">
     <div class="card" id="menu-card">
       <div class="card-head">
-        <h1 id="modal-title">NEON SPIRIT 360</h1>
+        <h1 id="modal-title">SHOOTER</h1>
+        <button id="btn-start" class="primary start-top">СТАРТ: УР. 1 (I. НЕОН)</button>
       </div>
 
       <div id="result-banner" class="result-box hidden"></div>
@@ -64,28 +67,21 @@
         <div class="wallet">Очки: <b id="wallet-pts">0</b></div>
       </div>
 
-      <!-- Круги сложности -->
-      <div class="settings-block">
-        <div class="row-between">
-          <label>Круг сложности (пройди Ур. 1–5):</label>
-          <span id="skill-indicator" class="skill-pill">Баланс: 100%</span>
-        </div>
+      <!-- Единый блок: Вкладки кругов сложности + заливка уровней -->
+      <div class="diff-shell d-0" id="diff-shell">
         <div class="diff-track" id="diff-track"></div>
-      </div>
-
-      <!-- Выбор уровня (1-5) + Выживание -->
-      <div class="settings-block">
-        <label>Этапы круга и режим Выживания (после 3 кругов):</label>
-        <div class="lvl-grid" id="lvl-grid"></div>
+        <div class="diff-body">
+          <div class="lvl-grid" id="lvl-grid"></div>
+        </div>
       </div>
 
       <!-- Прокачка оружия -->
       <div class="settings-block">
-        <label>Улучшение оружия (за накопленные очки):</label>
+        <label>Улучшение оружия:</label>
         <div class="upg-list" id="upg-list"></div>
       </div>
 
-      <!-- Раздельные блоки: Формат игры и Расположение обоймы -->
+      <!-- Формат игры и Расположение обоймы -->
       <div class="two-cols">
         <div class="settings-block" style="margin:0;">
           <label>Формат игры:</label>
@@ -103,14 +99,13 @@
         </div>
       </div>
 
-      <!-- ТОП игроков -->
-      <div class="settings-block">
-        <label>Таблица лидеров (Рекорды):</label>
+      <button id="btn-challenge" class="share-btn">⚔ ПОДЕЛИТЬСЯ ИГРОЙ / ВЫЗОВ ДРУГУ</button>
+
+      <!-- ТОП-15 игроков -->
+      <div class="settings-block" style="margin-bottom:0;">
+        <label>Таблица лидеров (ТОП-15):</label>
         <div class="lb-list" id="lb-list"></div>
       </div>
-
-      <button id="btn-start" class="primary">СТАРТ УРОВНЯ</button>
-      <button id="btn-challenge" class="primary hidden" style="margin-top:8px; background:linear-gradient(90deg,#00bbf9,#00f5d4); color:#070212;">⚔ БРОСИТЬ ВЫЗОВ ДРУГУ</button>
     </div>
   </div>
 

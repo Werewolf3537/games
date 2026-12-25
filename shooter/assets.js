@@ -48,17 +48,18 @@ window.GameAssets = {
     const tSet = this.pickTargetSet();
     const useImg = a.targetMode !== 'gen';
 
-    const buildPool = (files, role) => {
-      if (useImg && files && files.length) {
-        return files.map(f => this.loadImg(`assets/target/${f}`, this.generateTarget(role, style, 0, tSet)));
+    const buildPool = (files, role, angry = false) => {
+      if (!angry && useImg && files && files.length) {
+        return files.map(f => this.loadImg(`assets/target/${f}`, this.generateTarget(role, style, 0, tSet, false)));
       }
-      return [0, 1, 2].map(i => ({ img: this.generateTarget(role, style, i, tSet) }));
+      return [0, 1, 2].map(i => ({ img: this.generateTarget(role, style, i, tSet, angry) }));
     };
 
     return {
-      normals: buildPool(a.targetsNormal, 'normal'),
-      clocks: buildPool(a.targetsClock, 'clock'),
-      zeros: buildPool(a.targetsZero, 'zero')
+      normals: buildPool(a.targetsNormal, 'normal', false),
+      angryNormals: buildPool(a.targetsNormal, 'normal', true),
+      clocks: buildPool(a.targetsClock, 'clock', false),
+      zeros: buildPool(a.targetsZero, 'zero', false)
     };
   },
 
@@ -124,11 +125,10 @@ window.GameAssets = {
     return c;
   },
 
-  generateTarget(role, style = 'cyber', variant = 0, tSet = 0) {
+  generateTarget(role, style = 'cyber', variant = 0, tSet = 0, angry = false) {
     const c = document.createElement('canvas');
     c.width = 128; c.height = 128;
     const ctx = c.getContext('2d');
-    // Контрастные цвета целей: на зелёном фоне (matrix/toxic) — ярко-малиновый/голубой, на тёплом — бирюзовый
     const colMap = {
       cyber: '#00f5d4',
       synthwave: '#00f5d4',
@@ -137,7 +137,7 @@ window.GameAssets = {
       toxic: '#00e5ff',
       inferno: '#00f5d4'
     };
-    const mainCol = colMap[style] || '#00f5d4';
+    const mainCol = angry ? '#ff1e42' : (colMap[style] || '#00f5d4');
 
     if (role === 'clock') {
       ctx.shadowColor = '#ffbe0b'; ctx.shadowBlur = 22;
@@ -155,55 +155,34 @@ window.GameAssets = {
       return c;
     }
 
-    ctx.shadowColor = mainCol; ctx.shadowBlur = 20;
-    ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.fillStyle = mainCol;
-    if (tSet === 1) {
-      if (variant === 0) {
-        ctx.beginPath(); ctx.arc(64, 64, 36, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        ctx.strokeStyle = '#090414'; ctx.lineWidth = 5;
-        ctx.beginPath(); ctx.arc(64, 64, 18, 0, Math.PI * 2); ctx.stroke();
-      } else if (variant === 1) {
-        ctx.beginPath(); ctx.moveTo(64, 18); ctx.lineTo(106, 98); ctx.lineTo(64, 82); ctx.lineTo(22, 98);
-        ctx.closePath(); ctx.fill(); ctx.stroke();
-      } else {
-        ctx.beginPath();
-        for (let i = 0; i < 6; i++) {
-          const a = (i * Math.PI) / 3;
-          ctx.lineTo(64 + Math.cos(a) * 42, 64 + Math.sin(a) * 42);
-        }
-        ctx.closePath(); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#090414'; ctx.fillRect(52, 52, 24, 24);
+    ctx.shadowColor = mainCol; ctx.shadowBlur = angry ? 28 : 18;
+    ctx.strokeStyle = angry ? '#ffbe0b' : '#fff'; ctx.lineWidth = 3; ctx.fillStyle = mainCol;
+    ctx.beginPath();
+    if (variant === 0) {
+      ctx.arc(64, 64, 38, 0, Math.PI * 2);
+    } else if (variant === 1) {
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI) / 3;
+        ctx.lineTo(64 + Math.cos(a) * 42, 64 + Math.sin(a) * 42);
       }
-    } else if (tSet === 2) {
-      if (variant === 0) {
-        ctx.beginPath(); ctx.arc(64, 58, 34, Math.PI, 0); ctx.lineTo(98, 96); ctx.lineTo(80, 84);
-        ctx.lineTo(64, 96); ctx.lineTo(48, 84); ctx.lineTo(30, 96); ctx.closePath(); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#090414'; ctx.beginPath(); ctx.arc(52, 56, 7, 0, Math.PI * 2); ctx.arc(76, 56, 7, 0, Math.PI * 2); ctx.fill();
-      } else if (variant === 1) {
-        ctx.lineWidth = 8; ctx.strokeStyle = mainCol;
-        ctx.beginPath(); ctx.arc(64, 64, 38, 0, Math.PI * 2); ctx.stroke();
-        ctx.strokeStyle = '#fff'; ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.arc(64, 64, 22, 0, Math.PI * 2); ctx.stroke();
-      } else {
-        ctx.beginPath(); ctx.moveTo(72, 16); ctx.lineTo(34, 68); ctx.lineTo(62, 68); ctx.lineTo(52, 112); ctx.lineTo(94, 58); ctx.lineTo(66, 58);
-        ctx.closePath(); ctx.fill(); ctx.stroke();
-      }
+      ctx.closePath();
     } else {
-      if (variant === 0) {
-        ctx.beginPath(); ctx.roundRect(38, 28, 52, 72, 16); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#090414'; ctx.fillRect(48, 46, 32, 10); ctx.fillRect(48, 68, 32, 10);
-      } else if (variant === 1) {
-        ctx.beginPath();
-        for (let i = 0; i < 8; i++) {
-          const r = i % 2 === 0 ? 48 : 16, a = (i * Math.PI) / 4;
-          ctx.lineTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r);
-        }
-        ctx.closePath(); ctx.fill(); ctx.stroke();
-      } else {
-        ctx.beginPath(); ctx.moveTo(64, 18); ctx.lineTo(104, 64); ctx.lineTo(64, 110); ctx.lineTo(24, 64);
-        ctx.closePath(); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#090414'; ctx.beginPath(); ctx.arc(64, 64, 14, 0, Math.PI * 2); ctx.fill();
-      }
+      ctx.roundRect(30, 30, 68, 68, tSet === 2 ? 22 : 10);
+    }
+    ctx.fill(); ctx.stroke();
+
+    // Мимика рожицы внутри фигуры (спокойная / озорная -> злая с бровями и клыками при Ярости)
+    ctx.shadowBlur = 0; ctx.fillStyle = '#090414'; ctx.strokeStyle = '#090414'; ctx.lineWidth = 4;
+    if (angry) {
+      ctx.beginPath(); ctx.moveTo(42, 46); ctx.lineTo(58, 54); ctx.moveTo(86, 46); ctx.lineTo(70, 54); ctx.stroke();
+      ctx.beginPath(); ctx.arc(50, 58, 5, 0, Math.PI * 2); ctx.arc(78, 58, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(44, 82); ctx.lineTo(54, 72); ctx.lineTo(64, 82); ctx.lineTo(74, 72); ctx.lineTo(84, 82); ctx.stroke();
+    } else if (tSet === 1) {
+      ctx.fillRect(44, 52, 14, 7); ctx.fillRect(70, 52, 14, 7);
+      ctx.beginPath(); ctx.arc(64, 72, 12, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+    } else {
+      ctx.beginPath(); ctx.arc(50, 55, 6, 0, Math.PI * 2); ctx.arc(78, 55, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(64, 74, 9, 0, Math.PI * 2); ctx.fill();
     }
     return c;
   }
