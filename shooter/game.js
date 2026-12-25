@@ -690,6 +690,15 @@
   }
 
 
+  function triggerBerserkWave() {
+    const waveCount = viewMode === '3d' ? 7 : 6;
+    for (let i = 0; i < waveCount; i++) {
+      spawnTarget(i, waveCount, true);
+      const t = targets[targets.length - 1];
+      if (t) t.scale = 0.9;
+    }
+  }
+
   function addBerserkCharge(amount) {
     if (berserkTimer > 0) return;
     berserkCharge = Math.min(100, berserkCharge + amount);
@@ -701,6 +710,7 @@
       renderAmmo();
       GameSFX.bonus();
       shake = 36;
+      if (!tutMode) triggerBerserkWave();
     }
     updateBerserkUI();
   }
@@ -796,19 +806,19 @@
     $('ammo-count').textContent = reloading ? '...' : `${ammo} / ${CFG.maxAmmo}`;
   }
 
-  function spawnTarget(slotIdx = -1, slotTotal = 1) {
+  function spawnTarget(slotIdx = -1, slotTotal = 1, forceHeavy = false) {
     const lvl = getCurLvl();
     const u = applyDeviceUI();
     const skill = save.skillFactor || 1.0;
     const r = Math.random();
     let type = 'normal', isBoss = false, timeBonus = 0, clockHp = 1;
 
+    const inBerserk = forceHeavy || berserkTimer > 0;
     // Поблажка: когда в Выживании остаётся < 10 сек, часы выпадают в 3 раза чаще
     const clockChance = isSurvival() ? (timeLeft < 10 ? 0.38 : 0.15) : 0;
-    const bossChance = isSurvival() ? (1 / 26) : (1 / 45);
+    const bossChance = inBerserk ? (1 / 12) : (isSurvival() ? (1 / 26) : (1 / 45));
 
-    if (clockChance > 0 && r < clockChance) {
-
+    if (!inBerserk && clockChance > 0 && r < clockChance) {
       type = 'clock';
       if (Math.random() < 0.22) {
         isBoss = true;
@@ -819,7 +829,7 @@
         clockHp = tier;
         timeBonus = 2 + tier * 2; // +4, +6 или +8 сек в зависимости от HP часов
       }
-    } else if (r < clockChance + lvl.zeroChance) {
+    } else if (!inBerserk && r < clockChance + lvl.zeroChance) {
       type = 'zero';
     } else if (Math.random() < bossChance) {
       isBoss = true;
@@ -833,7 +843,8 @@
     const dmgLvl = save.upg.dmg || 1;
     const upgEase = Math.max(0.55, 1 - (dmgLvl - 1) * 0.06);
     const rageHpMult = (rageMode && type === 'normal') ? 2 : 1;
-    const baseHp = Math.max(1, Math.round(lvl.baseHp * upgEase * (0.9 + skill * 0.1) * rageHpMult));
+    const heavyMult = inBerserk ? 1.5 : 1;
+    const baseHp = Math.max(inBerserk ? 2 : 1, Math.round(lvl.baseHp * upgEase * (0.9 + skill * 0.1) * rageHpMult * heavyMult));
     const maxHp = type === 'zero' ? 1 : (type === 'clock' ? clockHp : (isBoss ? Math.max(6, baseHp * 5) : baseHp));
     const baseSz = (isBoss ? 124 : (type === 'clock' ? (76 + clockHp * 6) : 92)) * (u.targetScale || 1);
     const spd = lvl.speedMult * (rageMode ? 1.14 : 1) * (isBoss ? 0.85 : 1);
@@ -922,8 +933,10 @@
         lockTime = 0;
         return;
       }
-      // Небольшой бонус за попадание по бронированной цели
-      const hitBonus = Math.max(1, Math.round(1.5 * mult * (t.isBoss ? 1.5 : 1)));
+      if (t.type === 'normal') addBerserkCharge(4);
+      // Приятный бонус за попадание по бронированной цели
+      const lvlHitScale = isSurvival() ? 1 : (1 + ((save.selLvl || 1) - 1) * 0.25);
+      const hitBonus = Math.max(2, Math.round(2.5 * lvlHitScale * mult * (t.isBoss ? 1.6 : 1)));
       score += hitBonus;
       updateHUD();
       popups.push({ lon: t.lon, lat: t.lat - 4, text: `+${hitBonus}`, col: '#80ffea', life: 0.5 });
@@ -945,14 +958,14 @@
     else if (t.type === 'normal' && rageMode) killAngry++;
     else if (t.type === 'normal') killNormal++;
 
-    const lvlScale = isSurvival() ? 1 : (1 + ((save.selLvl || 1) - 1) * 0.22);
+    const lvlScale = isSurvival() ? 1 : (1 + ((save.selLvl || 1) - 1) * 0.32);
     const basePts = t.type === 'clock'
       ? (16 * t.maxHp * (t.isBoss ? 2.5 : 1))
-      : (11 * t.maxHp * lvlScale * (t.isBoss ? 2.6 : 1));
+      : (13 * t.maxHp * lvlScale * (t.isBoss ? 2.8 : 1));
     const bskMult = berserkTimer > 0 ? 2 : 1;
-    const pts = Math.max(1, Math.round(basePts * (1 + (combo - 1) * 0.22) * mult * (rageMode ? 1.5 : 1) * bskMult));
+    const pts = Math.max(1, Math.round(basePts * (1 + (combo - 1) * 0.24) * mult * (rageMode ? 1.5 : 1) * bskMult));
     score += pts; combo = Math.min(8, combo + 1);
-    if (t.type === 'normal') addBerserkCharge(18);
+    if (t.type === 'normal') addBerserkCharge(22);
     if (t.isBoss) bossBonusScore += pts;
     if (!tutMode && !testMode && !isSurvival() && !rageMode && score >= getGoalScore()) triggerRage(true);
 
@@ -1311,15 +1324,15 @@
           setTutStep(6);
         }
       } else if (berserkCharge > 0 && !tutMode) {
-        berserkCharge = Math.max(0, berserkCharge - 8.5 * dt);
+        berserkCharge = Math.max(0, berserkCharge - 3.2 * dt);
         updateBerserkUI();
       }
 
       if (tutMode && tutStep === 5 && berserkTimer > 0) {
         spawnTimer -= dt;
-        if (spawnTimer <= 0 && targets.length < 7) {
-          spawnTarget();
-          spawnTimer = 0.45;
+        if (spawnTimer <= 0 && targets.length < 10) {
+          spawnTarget(-1, 1, true);
+          spawnTimer = 0.32;
         }
       }
 
@@ -1335,9 +1348,15 @@
         updateHUD();
         spawnTimer -= dt;
         const skill = save.skillFactor || 1.0;
-        const maxT = Math.round((viewMode === '3d' ? 11 : 8) * Math.min(1.3, 0.85 + skill * 0.15));
-        const interval = (viewMode === '3d' ? 0.55 : 0.78) / (0.85 + skill * 0.15);
-        if (spawnTimer <= 0 && targets.length < maxT) { spawnTarget(); spawnTimer = interval; }
+        const baseMax = viewMode === '3d' ? 12 : 9;
+        const maxT = berserkTimer > 0 ? (baseMax + 5) : Math.round(baseMax * Math.min(1.35, 0.9 + skill * 0.15));
+        const interval = berserkTimer > 0
+          ? 0.25
+          : ((viewMode === '3d' ? 0.48 : 0.68) / (0.9 + skill * 0.15));
+        if (spawnTimer <= 0 && targets.length < maxT) {
+          spawnTarget(-1, 1, berserkTimer > 0);
+          spawnTimer = interval;
+        }
       }
 
       for (let i = targets.length - 1; i >= 0; i--) {
