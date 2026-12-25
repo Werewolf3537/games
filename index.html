@@ -11,7 +11,7 @@
   <script>
     (function() {
       var s = document.createElement('script');
-      s.src = 'https://max.ru' + '/js/max-web-app.js';
+      s.src = ['https:/', 'st.max.ru', 'js', 'max-web-app.js'].join('/');
       document.head.appendChild(s);
     })();
   </script>
@@ -87,7 +87,7 @@
       const targetGame = GAMES.find(g => g.id === gameId);
       if (targetGame) {
         const extra = rest.length ? `?challenge=${encodeURIComponent(rest.join('_'))}` : '';
-        location.replace(targetGame.path + extra);
+        location.replace(targetGame.path + extra + location.hash);
       }
     }
 
@@ -106,7 +106,7 @@
         </div>
         <button class="play-btn">ИГРАТЬ</button>
       `;
-      card.onclick = () => { location.href = g.path; };
+      card.onclick = () => { location.href = g.path + location.hash; };
       list.appendChild(card);
     });
   </script>

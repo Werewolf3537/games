@@ -31,15 +31,16 @@
     name: 'Игрок_' + Math.floor(100 + Math.random() * 899),
     totalXp: 0, wallet: 0, unlockedLvl: 1,
     selLvl: 1, survivalUnlocked: false, skillFactor: 1.0, nextGoal: 150,
-    sens3d: 100, sens2d: 100, nameChanged: false,
+    sens3d: 100, sens2d: 100,
     upg: { dmg: 1, reload: 1, fire: 1 }
   }, JSON.parse(localStorage.getItem('neon_save') || 'null') || {});
-  if (localStorage.getItem('neon_name_custom')) save.nameChanged = true;
   if (!save.unlockedLvl) save.unlockedLvl = save.unlockedByDiff?.[0] || 1;
   if (!save.skillFactor) save.skillFactor = 1.0;
+  if (!save.survFactor) save.survFactor = 1.0;
+  if (!save.bestSurvSec) save.bestSurvSec = 0;
   if (!save.nextGoal) save.nextGoal = save.nextGoalByDiff?.[0] || 150;
-  if (!save.sens3d) save.sens3d = 100;
-  if (!save.sens2d) save.sens2d = 100;
+  if (!save.sens3d || save.sens3d < 80 || save.sens3d > 120) save.sens3d = 100;
+  if (!save.sens2d || save.sens2d < 80 || save.sens2d > 120) save.sens2d = 100;
   let onlineTop = [];
   const targets = [], particles = [], popups = [];
   let panoHolder = GameAssets.loadPano(CFG, viewMode, () => {
@@ -139,7 +140,7 @@
   }
 
   function applyMaxUser() {
-    const u = window.WebApp?.initDataUnsafe?.user;
+    const u = window.WebApp?.initDataUnsafe?.user || window.parent?.WebApp?.initDataUnsafe?.user;
     if (!u) return false;
     let updated = false;
     if (u.id && save.uid !== 'max_' + u.id) {
@@ -246,6 +247,7 @@
   function renderMenu() {
     const botsList = updateBotProgress();
     $('modal-title').textContent = CFG.gameTitle || 'SHOOTER';
+    if ($('btn-mode-pill')) $('btn-mode-pill').textContent = viewMode.toUpperCase();
     $('player-name').value = save.name;
     $('wallet-pts').textContent = save.wallet;
 
@@ -363,15 +365,20 @@
         localStorage.setItem('ammo_pos', btn.dataset.pos);
       };
     });
+    const setViewMode = m => {
+      viewMode = m;
+      localStorage.setItem('view_mode', viewMode);
+      document.querySelectorAll('#mode-grid button').forEach(b => b.classList.toggle('active', b.dataset.mode === viewMode));
+      if ($('btn-mode-pill')) $('btn-mode-pill').textContent = viewMode.toUpperCase();
+      reloadAssets();
+    };
     document.querySelectorAll('#mode-grid button').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.mode === viewMode);
-      btn.onclick = () => {
-        document.querySelectorAll('#mode-grid button').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active'); viewMode = btn.dataset.mode;
-        localStorage.setItem('view_mode', viewMode);
-        reloadAssets();
-      };
+      btn.onclick = () => setViewMode(btn.dataset.mode);
     });
+    if ($('btn-mode-pill')) {
+      $('btn-mode-pill').onclick = () => setViewMode(viewMode === '3d' ? '2d' : '3d');
+    }
     if ($('btn-open-ctrl')) $('btn-open-ctrl').onclick = () => $('ctrl-modal').classList.remove('hidden');
     if ($('btn-close-ctrl')) $('btn-close-ctrl').onclick = () => $('ctrl-modal').classList.add('hidden');
     if ($('btn-test-ctrl')) {
@@ -459,14 +466,15 @@
       const dx = e.clientX - px, dy = e.clientY - py;
       px = e.clientX; py = e.clientY;
       if (viewMode === '2d') {
-        const s2d = 0.24 * ((save.sens2d || 85) / 100);
-        lon = Math.max(-58, Math.min(58, lon + dx * s2d));
-        lat = Math.max(-24, Math.min(24, lat - dy * s2d));
-        aimX = Math.max(-W * 0.22, Math.min(W * 0.22, aimX + dx * 0.35));
-        aimY = Math.max(-H * 0.22, Math.min(H * 0.22, aimY + dy * 0.35));
+        // 100% на шкале соответствует комфортным 80% от прежней базы
+        const s2d = 0.92 * ((save.sens2d || 100) / 100);
+        const maxX = W / 2 - 20, maxY = H / 2 - 20;
+        aimX = Math.max(-maxX, Math.min(maxX, aimX + dx * s2d));
+        aimY = Math.max(-maxY, Math.min(maxY, aimY + dy * s2d));
         return;
       }
-      const baseSens = innerWidth <= 900 ? 1.44 : 1.15;
+      // 100% на шкале соответствует комфортным 90% от прежней базы
+      const baseSens = (innerWidth <= 900 ? 1.44 : 1.15) * 0.9;
       const sens = baseSens * ((save.sens3d || 100) / 100);
       const maxX = W / 2 - 32, maxY = H / 2 - 42;
       aimX = Math.max(-maxX, Math.min(maxX, aimX + dx * sens));
@@ -918,7 +926,15 @@
 
     const maxX = Math.max(1, W / 2 - 32), maxY = Math.max(1, H / 2 - 42);
     if (viewMode === '2d') {
-      if (!isDown) { const r = 1 - Math.exp(-7.5 * dt); aimX *= (1 - r); aimY *= (1 - r); }
+      // Прицел остаётся там, куда его навели; камера едет, когда до края экрана <= 20px (плюс небольшая зона подхвата)
+      const edgeX = W / 2 - 34, edgeY = H / 2 - 34;
+      const camSpd = 68 * ((save.sens2d || 100) / 100);
+      if (Math.abs(aimX) >= edgeX) {
+        lon = Math.max(-55, Math.min(55, lon + Math.sign(aimX) * camSpd * dt));
+      }
+      if (Math.abs(aimY) >= edgeY) {
+        lat = Math.max(-22, Math.min(22, lat - Math.sign(aimY) * camSpd * 0.65 * dt));
+      }
     } else {
       const nx = aimX / maxX, ny = aimY / maxY;
       if (Math.abs(nx) > 0.06) {

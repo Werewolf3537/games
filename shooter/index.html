@@ -43,10 +43,12 @@
 
     <div id="nixie-timer" aria-label="Время">45</div>
 
-    <div class="top-btns">
-      <button id="btn-exit-test" class="hidden" title="Вернуться в настройки" style="width:auto; padding:0 10px; background:#ff2a85; border-color:#ff2a85; font-size:12px; font-weight:800;">↩ В настройки</button>
-      <button id="btn-sound" title="Звук">🔊</button>
-      <button id="btn-settings" title="Меню и Прокачка">⚙</button>
+    <div class="top-col-right">
+      <div class="top-btns">
+        <button id="btn-sound" title="Звук">🔊</button>
+        <button id="btn-settings" title="Меню и Прокачка">⚙</button>
+      </div>
+      <button id="btn-exit-test" class="hidden exit-test-btn" title="Вернуться в настройки">↩ В настройки</button>
     </div>
   </div>
 
@@ -62,14 +64,16 @@
   <div id="overlay" class="modal">
     <div class="card" id="menu-card">
       <div class="card-head">
-        <h1 id="modal-title">SHOOTER</h1>
+        <div style="display:flex; align-items:center; gap:6px; min-width:0;">
+          <h1 id="modal-title">SHOOTER</h1>
+          <button id="btn-mode-pill" class="mode-pill" title="Нажмите для переключения 3D / 2D">3D</button>
+        </div>
         <button id="btn-challenge" class="share-top">⚔ ПОДЕЛИТЬСЯ ИГРОЙ</button>
       </div>
 
-      <!-- Никнейм (авто из MAX, можно менять) и Кошелёк очков -->
+      <!-- Никнейм (авто из MAX, можно менять) -->
       <div class="player-row">
         <input id="player-name" type="text" maxlength="14" placeholder="Ваш никнейм">
-        <div class="wallet">Очки: <b id="wallet-pts">0</b></div>
       </div>
 
       <button id="btn-open-ctrl" class="ctrl-open-btn">⚙ НАСТРОЙКИ УПРАВЛЕНИЯ</button>
@@ -79,9 +83,12 @@
         <div class="lvl-grid" id="lvl-grid"></div>
       </div>
 
-      <!-- Бесконечная прокачка оружия -->
+      <!-- Бесконечная прокачка оружия + Очки -->
       <div class="settings-block">
-        <label>Улучшение оружия:</label>
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <label>Улучшение оружия:</label>
+          <div class="wallet">Очки: <b id="wallet-pts">0</b></div>
+        </div>
         <div class="upg-list" id="upg-list"></div>
       </div>
 
@@ -119,11 +126,11 @@
       </div>
       <div class="settings-block">
         <label style="display:flex; justify-content:space-between;">Чувствительность 3D: <b id="val-sens-3d" style="color:#00f5d4;">100%</b></label>
-        <input type="range" id="in-sens-3d" min="50" max="220" step="5" value="100" style="width:100%; margin-top:5px; accent-color:#00f5d4;">
+        <input type="range" id="in-sens-3d" min="80" max="120" step="5" value="100" style="width:100%; margin-top:5px; accent-color:#00f5d4;">
       </div>
       <div class="settings-block">
         <label style="display:flex; justify-content:space-between;">Чувствительность 2D: <b id="val-sens-2d" style="color:#00f5d4;">100%</b></label>
-        <input type="range" id="in-sens-2d" min="50" max="220" step="5" value="100" style="width:100%; margin-top:5px; accent-color:#00f5d4;">
+        <input type="range" id="in-sens-2d" min="80" max="120" step="5" value="100" style="width:100%; margin-top:5px; accent-color:#00f5d4;">
       </div>
       <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px;">
         <button id="btn-test-ctrl" class="primary" style="background:linear-gradient(90deg,#00bbf9,#00f5d4); color:#070212;">🎯 ТЕСТ</button>
