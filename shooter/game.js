@@ -168,10 +168,11 @@
     document.addEventListener('visibilitychange', wakeAudio);
     window.addEventListener('pageshow', wakeAudio);
     window.addEventListener('focus', wakeAudio);
+    syncLeaderboard(0);
     setTimeout(() => {
       if (applyMaxUser()) renderMenu();
       syncLeaderboard(0);
-    }, 350);
+    }, 450);
     requestAnimationFrame(loop);
   }
 
@@ -770,9 +771,7 @@
       });
       const data = await resp.json();
       if (data.ok) {
-        const meRow = Array.isArray(data.top) ? data.top.find(u => u.id === save.uid) : null;
-        const personalReset = meRow?.resetAt || 0;
-        const targetEpoch = Math.max(data.resetEpoch || 0, personalReset);
+        const targetEpoch = Math.max(data.resetEpoch || 0, data.personalReset || 0);
         if (targetEpoch > (save.lastResetEpoch || 0)) {
           localStorage.removeItem('neon_save');
           localStorage.removeItem('neon_game_cfg');
