@@ -736,7 +736,8 @@
           particles.push({ lon: t.lon, lat: t.lat, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, col: '#ff7b00', life: 0.8 });
         }
         const mult = isSurvival() ? (getCurLvl().scoreMult || 1) : 1;
-        const pts = Math.max(15, Math.round(14 * t.maxHp * (t.isBoss ? 2.5 : 1) * mult * (berserkTimer > 0 ? 2 : 1)));
+        const baseGlory = (10 + t.maxHp * 3) * (t.isBoss ? 2 : 1);
+        const pts = Math.max(12, Math.round(baseGlory * mult * (berserkTimer > 0 ? 1.5 : 1)));
         score += pts;
         if (t.isBoss) killBoss++;
         else if (rageMode) killAngry++;
@@ -934,9 +935,8 @@
         return;
       }
       if (t.type === 'normal') addBerserkCharge(4);
-      // Приятный бонус за попадание по бронированной цели
-      const lvlHitScale = isSurvival() ? 1 : (1 + ((save.selLvl || 1) - 1) * 0.25);
-      const hitBonus = Math.max(2, Math.round(2.5 * lvlHitScale * mult * (t.isBoss ? 1.6 : 1)));
+      // Небольшой бонус за попадание по бронированной цели
+      const hitBonus = t.isBoss ? 2 : 1;
       score += hitBonus;
       updateHUD();
       popups.push({ lon: t.lon, lat: t.lat - 4, text: `+${hitBonus}`, col: '#80ffea', life: 0.5 });
@@ -958,13 +958,13 @@
     else if (t.type === 'normal' && rageMode) killAngry++;
     else if (t.type === 'normal') killNormal++;
 
-    const lvlScale = isSurvival() ? 1 : (1 + ((save.selLvl || 1) - 1) * 0.32);
+    const lvlFlat = isSurvival() ? 0 : (((save.selLvl || 1) - 1) * 4);
     const basePts = t.type === 'clock'
-      ? (16 * t.maxHp * (t.isBoss ? 2.5 : 1))
-      : (13 * t.maxHp * lvlScale * (t.isBoss ? 2.8 : 1));
-    const bskMult = berserkTimer > 0 ? 2 : 1;
-    const pts = Math.max(1, Math.round(basePts * (1 + (combo - 1) * 0.24) * mult * (rageMode ? 1.5 : 1) * bskMult));
-    score += pts; combo = Math.min(8, combo + 1);
+      ? ((12 + t.maxHp * 4) * (t.isBoss ? 2 : 1))
+      : ((8 + t.maxHp * 2.5 + lvlFlat) * (t.isBoss ? 2.2 : 1));
+    const bonusMult = 1 + (combo - 1) * 0.1 + (rageMode ? 0.25 : 0) + (berserkTimer > 0 ? 0.5 : 0);
+    const pts = Math.max(5, Math.round(basePts * bonusMult * mult));
+    score += pts; combo = Math.min(6, combo + 1);
     if (t.type === 'normal') addBerserkCharge(22);
     if (t.isBoss) bossBonusScore += pts;
     if (!tutMode && !testMode && !isSurvival() && !rageMode && score >= getGoalScore()) triggerRage(true);
