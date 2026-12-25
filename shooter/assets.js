@@ -59,7 +59,8 @@ window.GameAssets = {
       normals: buildPool(a.targetsNormal, 'normal', false),
       angryNormals: buildPool(a.targetsNormal, 'normal', true),
       clocks: buildPool(a.targetsClock, 'clock', false),
-      zeros: buildPool(a.targetsZero, 'zero', false)
+      zeros: buildPool(a.targetsZero, 'zero', false),
+      twins: [{ img: this.generateTarget('twin', style, 0, tSet, false) }]
     };
 
   },
@@ -148,6 +149,22 @@ window.GameAssets = {
       ctx.beginPath(); ctx.arc(64, 66, 30, 0, Math.PI * 2); ctx.stroke();
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 4;
       ctx.beginPath(); ctx.moveTo(64, 66); ctx.lineTo(64, 43); ctx.moveTo(64, 66); ctx.lineTo(81, 66); ctx.stroke();
+      return c;
+    }
+
+    if (role === 'twin') {
+      ctx.shadowColor = '#b5179e'; ctx.shadowBlur = 22;
+      ctx.fillStyle = '#7209b7'; ctx.strokeStyle = '#00b4ff'; ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(44, 66, 28, 0, Math.PI * 2);
+      ctx.arc(84, 66, 28, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+      ctx.shadowBlur = 0; ctx.fillStyle = '#090414'; ctx.strokeStyle = '#090414'; ctx.lineWidth = 3;
+      [44, 84].forEach(cx => {
+        ctx.beginPath(); ctx.moveTo(cx - 11, 55); ctx.lineTo(cx - 2, 60); ctx.moveTo(cx + 11, 55); ctx.lineTo(cx + 2, 60); ctx.stroke();
+        ctx.beginPath(); ctx.arc(cx - 6, 63, 3.5, 0, Math.PI * 2); ctx.arc(cx + 6, 63, 3.5, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(cx, 75, 5, 0, Math.PI * 2); ctx.fill();
+      });
       return c;
     }
 

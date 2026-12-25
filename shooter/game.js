@@ -43,6 +43,7 @@
   if (!save.hpAdapt) save.hpAdapt = 1.0;
   if (!save.spdAdapt) save.spdAdapt = 1.0;
   if (!save.failStreak) save.failStreak = 0;
+  if (!save.winStreak) save.winStreak = 0;
   if (!save.nextGoal) save.nextGoal = save.nextGoalByDiff?.[0] || 150;
   if (!save.sens3d || save.sens3d < 80 || save.sens3d > 120) save.sens3d = 100;
   if (!save.sens2d || save.sens2d < 80 || save.sens2d > 120 || save.sens2dVer !== 2) {
@@ -749,7 +750,7 @@
         popups.push({ lon: t.lon, lat: t.lat, text: `ДОБИВАНИЕ +${pts} (+3 ПАТР · +4с)!`, col: '#ff9e00', life: 1.3 });
         targets.splice(i, 1);
         updateHUD();
-        if (!tutMode && !testMode && !isSurvival() && !rageMode && score >= getGoalScore()) triggerRage(true);
+        if (!tutMode && !testMode && !rageMode && score >= getGoalScore()) triggerRage(true);
         if (tutMode && tutStep === 3) setTimeout(() => setTutStep(4), 700);
         return true;
       }
@@ -859,6 +860,23 @@
     const phase = Math.random() * Math.PI * 2;
     const jukeCd = lvlRank >= 4 ? (4.2 + Math.random() * 1.6) : 99;
 
+    let bossKind = null, shield = 0, maxShield = 0, abilityCd = 0;
+    if (isBoss && type === 'normal') {
+      const kinds = ['teleport', 'bastion', 'summoner'];
+      bossKind = kinds[Math.floor(Math.random() * kinds.length)];
+      if (bossKind === 'teleport') {
+        timeBonus = 6 + Math.floor(Math.random() * 4); // +6..9 сек
+      } else if (bossKind === 'bastion') {
+        maxShield = Math.max(4, Math.round(maxHp * 0.7));
+        shield = maxShield;
+        abilityCd = 6.0;
+        timeBonus = 9 + Math.floor(Math.random() * 4); // +9..12 сек
+      } else if (bossKind === 'summoner') {
+        abilityCd = 4.5;
+        timeBonus = 11 + Math.floor(Math.random() * 5); // +11..15 сек
+      }
+    }
+
     if (viewMode === '2d') {
       const span = 128 / Math.max(1, slotTotal);
       const tLon2d = slotIdx >= 0
@@ -869,7 +887,7 @@
         : (-24 + Math.random() * 48);
       targets.push({
         lon: tLon2d, lat: tLat2d,
-        type, isBoss, timeBonus, hits: 0, fading: false, spr: sprHolder, hp: maxHp, maxHp, hitFlash: 0, scale: 0.05, size: baseSz,
+        type, isBoss, bossKind, shield, maxShield, abilityCd, timeBonus, hits: 0, fading: false, spr: sprHolder, hp: maxHp, maxHp, hitFlash: 0, scale: 0.05, size: baseSz,
         vLon: (Math.random() < 0.5 ? -1 : 1) * (16 + Math.random() * 14) * spd,
         vLat: (Math.random() - 0.5) * 18 * spd,
         waveAmp, waveFreq, phase, jukeCd, life: isBoss ? 999 : 19.0
@@ -889,7 +907,7 @@
       : (-22 + Math.random() * 48);
     const dir = Math.random() < 0.5 ? -1 : 1;
     targets.push({
-      lon: tLon, lat: tLat, type, isBoss, timeBonus, hits: 0, fading: false, spr: sprHolder, hp: maxHp, maxHp, hitFlash: 0,
+      lon: tLon, lat: tLat, type, isBoss, bossKind, shield, maxShield, abilityCd, timeBonus, hits: 0, fading: false, spr: sprHolder, hp: maxHp, maxHp, hitFlash: 0,
       scale: 0.05, size: baseSz,
       vLon: dir * (19 + Math.random() * 9) * spd, vLat: (Math.random() - 0.5) * 9 * spd,
       waveAmp, waveFreq, phase, jukeCd, life: isBoss ? 999 : 24.0
@@ -921,7 +939,28 @@
       return;
     }
 
-    t.hp -= dmg; t.hitFlash = 0.16; t.hits = (t.hits || 0) + 1;
+    t.hitFlash = 0.16; t.hits = (t.hits || 0) + 1;
+    if (t.shield > 0) {
+      const absorbed = Math.min(t.shield, dmg);
+      t.shield -= absorbed;
+      const rem = dmg - absorbed;
+      if (rem > 0) t.hp -= rem;
+      if (t.shield <= 0) {
+        popups.push({ lon: t.lon, lat: t.lat + 5, text: 'ЩИТ ПРОБИТ!', col: '#00b4ff', life: 0.75 });
+      }
+    } else {
+      t.hp -= dmg;
+      // Магнитный щит (с 9 ур. при серии побед >=2, шанс 1/5, прочность в 1.5 раза меньше цели)
+      if (!t.shieldUsed && !t.isBoss && t.type === 'normal' && getLvlNum() >= 9 && (save.winStreak || 0) >= 2 && t.hp > 0 && t.hp / t.maxHp <= 0.35) {
+        t.shieldUsed = true;
+        if (Math.random() < 0.2) {
+          t.maxShield = Math.max(1, Math.round(t.maxHp / 1.5));
+          t.shield = t.maxShield;
+          popups.push({ lon: t.lon, lat: t.lat + 5, text: '🛡 МАГНИТНЫЙ ЩИТ!', col: '#00b4ff', life: 0.85 });
+        }
+      }
+    }
+
     if (t.hp > 0) {
       GameSFX.shoot(combo);
       // Добивание: только если на цель ушло >3 выстрелов, шанс 1/5 (в обучении на шаге 3 — 100% и таймер 5с)
@@ -938,20 +977,20 @@
         return;
       }
       if (t.type === 'normal') addBerserkCharge(4);
-      // Небольшой бонус за попадание по бронированной цели
       const hitBonus = t.isBoss ? 2 : 1;
       score += hitBonus;
       updateHUD();
       popups.push({ lon: t.lon, lat: t.lat - 4, text: `+${hitBonus}`, col: '#80ffea', life: 0.5 });
       if (t.isBoss && t.hits % 3 === 0) {
-        const dash = viewMode === '2d' ? 10 : 13;
+        const isTp = t.bossKind === 'teleport';
+        const dash = isTp ? (viewMode === '2d' ? 24 : 32) : (viewMode === '2d' ? 10 : 13);
         t.lon = viewMode === '2d'
           ? Math.max(-64, Math.min(64, t.lon + (Math.random() < 0.5 ? -dash : dash)))
           : normLon(t.lon + (Math.random() < 0.5 ? -dash : dash));
-        t.lat = Math.max(-24, Math.min(24, t.lat + (Math.random() < 0.5 ? -6 : 6)));
+        t.lat = Math.max(-24, Math.min(24, t.lat + (Math.random() < 0.5 ? -8 : 8)));
         t.vLon = -t.vLon;
         t.vLat = -t.vLat;
-        popups.push({ lon: t.lon, lat: t.lat + 4, text: 'РЫВОК!', col: '#ffbe0b', life: 0.75 });
+        popups.push({ lon: t.lon, lat: t.lat + 4, text: isTp ? '⚡ ТЕЛЕПОРТ!' : 'РЫВОК!', col: isTp ? '#c77dff' : '#ffbe0b', life: 0.8 });
       }
       return;
     }
@@ -963,27 +1002,47 @@
 
     const lvlFlat = Math.min(10, getLvlNum() - 1) * 3;
     const effHp = Math.min(25, t.maxHp);
+    const twinMult = t.isTwin ? 3 : 1;
     const basePts = t.type === 'clock'
       ? ((12 + effHp * 3) * (t.isBoss ? 1.8 : 1))
-      : ((8 + effHp * 2 + lvlFlat) * (t.isBoss ? 2 : 1));
+      : ((8 + effHp * 2 + lvlFlat) * (t.isBoss ? 2 : 1) * twinMult);
     const bonusMult = (1 + (combo - 1) * 0.1 + (rageMode ? 0.25 : 0)) * (berserkTimer > 0 ? 2 : 1);
     const pts = Math.max(5, Math.round(basePts * bonusMult * mult));
     score += pts; combo = Math.min(6, combo + 1);
-    if (t.type === 'normal') addBerserkCharge(22);
+    if (t.type === 'normal') addBerserkCharge(t.isTwin ? 40 : 22);
     if (t.isBoss) bossBonusScore += pts;
     if (!tutMode && !testMode && !rageMode && score >= getGoalScore()) triggerRage(true);
 
+    // Бонус времени за часы и за всех уникальных монстров (+4..15 сек в зависимости от сложности)
+    let addSec = t.timeBonus || 0;
+    if (!addSec && t.type === 'normal') {
+      if (t.isTwin) addSec = 6 + Math.floor(Math.random() * 3); // +6..8 сек за Двухголового
+      else if (t.shieldUsed && t.maxShield > 0) addSec = 4 + Math.floor(Math.random() * 2); // +4..5 сек за Щитоносца
+    }
+    if (addSec > 0) {
+      timeLeft = Math.min(CFG.roundTime + 35, timeLeft + addSec);
+    }
+
     if (t.type === 'clock') {
-      const addSec = t.timeBonus || 4;
-      timeLeft = Math.min(CFG.roundTime + 35, timeLeft + addSec); GameSFX.bonus();
+      GameSFX.bonus();
       const label = t.isBoss ? `ЧАСЫ-БОСС +${pts} (+${addSec}с)!` : `+${pts} (+${addSec}с)`;
       popups.push({ lon: t.lon, lat: t.lat, text: label, col: '#ffbe0b', life: 1.2 });
     } else if (t.isBoss) {
       GameSFX.bonus();
-      popups.push({ lon: t.lon, lat: t.lat, text: `БОСС +${pts}!`, col: '#ffaa44', life: 1.25 });
+      // ЭМИ-волна при убийстве Босса-Бастиона
+      if (t.bossKind === 'bastion') {
+        targets.forEach(o => { if (o !== t && o.type === 'normal') { o.shield = 0; o.hp = Math.max(1, o.hp - 2); } });
+      }
+      const bNames = { teleport: '⚡ ТЕЛЕПОРТ', bastion: '🛡 БАСТИОН', summoner: '👥 ПРИЗЫВАТЕЛЬ' };
+      const bTitle = bNames[t.bossKind] || 'БОСС';
+      popups.push({ lon: t.lon, lat: t.lat, text: `${bTitle} +${pts} (+${addSec}с)!`, col: '#ffaa44', life: 1.35 });
+    } else if (t.isTwin) {
+      GameSFX.bonus();
+      popups.push({ lon: t.lon, lat: t.lat, text: `МУТАНТ x3 +${pts} (+${addSec}с)!`, col: '#c77dff', life: 1.25 });
     } else {
       GameSFX.shoot(combo);
-      popups.push({ lon: t.lon, lat: t.lat, text: `+${pts}`, col: '#00f5d4', life: 1.0 });
+      const secTxt = addSec > 0 ? ` (+${addSec}с)` : '';
+      popups.push({ lon: t.lon, lat: t.lat, text: `+${pts}${secTxt}`, col: '#00f5d4', life: 1.0 });
     }
     targets.splice(targets.indexOf(t), 1); updateHUD();
 
@@ -1011,6 +1070,7 @@
 
     if (passed) {
       save.failStreak = 0;
+      save.winStreak = (save.winStreak || 0) + 1;
       save.hpAdapt = Math.min(2.2, +((save.hpAdapt || 1.0) * 1.04).toFixed(3));
       save.spdAdapt = Math.min(1.4, +((save.spdAdapt || 1.0) * 1.02).toFixed(3));
       if (lvlNum >= (save.unlockedLvl || 1)) {
@@ -1020,6 +1080,7 @@
       save.unlockedLvl = Math.max(save.unlockedLvl || 1, lvlNum + 1);
       save.selLvl = lvlNum + 1;
     } else {
+      save.winStreak = 0;
       save.failStreak = (save.failStreak || 0) + 1;
       // 1-е поражение: снижаем скорость; 2-е и далее: снижаем и скорость, и HP (опыт не падает)
       save.spdAdapt = Math.max(0.65, +((save.spdAdapt || 1.0) * 0.93).toFixed(3));
@@ -1166,9 +1227,16 @@
         const sz = t.size * t.scale * pr.k;
         if (sz > 2 && pr.x > -sz && pr.x < W + sz) {
           ctx.save();
+          if (t.shield > 0) {
+            ctx.fillStyle = 'rgba(0, 180, 255, 0.16)';
+            ctx.strokeStyle = '#00b4ff';
+            ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.arc(pr.x, pr.y, sz * 0.54, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          }
           if (t.isBoss) {
             const p = 1 + Math.sin(performance.now() * 0.007) * 0.08;
-            ctx.strokeStyle = '#ffb347'; ctx.lineWidth = 3;
+            const bCol = t.bossKind === 'teleport' ? '#c77dff' : (t.bossKind === 'bastion' ? '#00b4ff' : (t.bossKind === 'summoner' ? '#00ff88' : '#ffb347'));
+            ctx.strokeStyle = bCol; ctx.lineWidth = 3;
             ctx.beginPath(); ctx.arc(pr.x, pr.y, sz * 0.48 * p, 0, Math.PI * 2); ctx.stroke();
           }
           if (rageMode && t.type === 'normal' && !t.isBoss) {
@@ -1204,10 +1272,17 @@
           } else if (t.isBoss && t.scale > 0.4) {
             ctx.shadowBlur = 0; ctx.font = '900 12px system-ui, sans-serif'; ctx.textAlign = 'center';
             ctx.lineWidth = 3; ctx.strokeStyle = '#070212';
-            const bossTxt = t.type === 'clock' ? `★ +${t.timeBonus}с БОСС ★` : '★ БОСС ★';
-            ctx.strokeText(bossTxt, pr.x, pr.y - sz * 0.7);
+            const bTitles = { teleport: '⚡ ТЕЛЕПОРТ', bastion: '🛡 БАСТИОН', summoner: '👥 ПРИЗЫВАТЕЛЬ' };
+            const bossTxt = t.type === 'clock' ? `★ +${t.timeBonus}с БОСС ★` : `★ ${bTitles[t.bossKind] || 'БОСС'} ★`;
+            ctx.strokeText(bossTxt, pr.x, pr.y - sz * 0.72);
             ctx.fillStyle = '#ffbe0b';
-            ctx.fillText(bossTxt, pr.x, pr.y - sz * 0.7);
+            ctx.fillText(bossTxt, pr.x, pr.y - sz * 0.72);
+          } else if (t.isTwin && t.scale > 0.4) {
+            ctx.shadowBlur = 0; ctx.font = '900 11px system-ui, sans-serif'; ctx.textAlign = 'center';
+            ctx.lineWidth = 3; ctx.strokeStyle = '#070212';
+            ctx.strokeText('МУТАНТ x3', pr.x, pr.y - sz * 0.7);
+            ctx.fillStyle = '#c77dff';
+            ctx.fillText('МУТАНТ x3', pr.x, pr.y - sz * 0.7);
           } else if (t.type === 'clock' && t.scale > 0.5 && t.timeBonus) {
             ctx.shadowBlur = 0; ctx.font = '900 12px system-ui, sans-serif'; ctx.textAlign = 'center';
             ctx.lineWidth = 3; ctx.strokeStyle = '#070212';
@@ -1216,13 +1291,19 @@
             ctx.fillText(`+${t.timeBonus}с`, pr.x, pr.y - sz * 0.68);
           }
 
-          // Полоска здоровья для бронированных целей (HP > 1)
-          if (t.maxHp > 1 && t.scale > 0.5) {
+          // Полоска здоровья (красная) и полоска магнитного щита (синяя)
+          if ((t.maxHp > 1 || t.shield > 0) && t.scale > 0.5) {
             const bw = sz * 0.7, bh = 5, bx = pr.x - bw / 2, by = pr.y - sz * 0.58;
             ctx.shadowBlur = 0; ctx.fillStyle = 'rgba(0,0,0,0.75)';
             ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
             ctx.fillStyle = '#ff2a85';
             ctx.fillRect(bx, by, bw * Math.max(0, t.hp / t.maxHp), bh);
+            if (t.shield > 0 && t.maxShield > 0) {
+              ctx.fillStyle = 'rgba(0,0,0,0.75)';
+              ctx.fillRect(bx - 1, by - 7, bw + 2, 5);
+              ctx.fillStyle = '#00b4ff';
+              ctx.fillRect(bx, by - 6, bw * Math.max(0, t.shield / t.maxShield), 3);
+            }
           }
           ctx.restore();
           if (!t.staggered && Math.hypot(pr.x - chX, pr.y - chY) < sz * 0.45) hovered = t;
@@ -1390,6 +1471,29 @@
             t.jukeCd = 2.2 + Math.random() * 1.4;
           }
         }
+        if (t.isBoss && t.abilityCd > 0) {
+          t.abilityCd -= dt;
+          if (t.abilityCd <= 0) {
+            if (t.bossKind === 'bastion' && t.maxShield > 0) {
+              t.shield = Math.min(t.maxShield, t.shield + Math.ceil(t.maxShield * 0.35));
+              t.abilityCd = 6.0;
+              popups.push({ lon: t.lon, lat: t.lat + 5, text: '🛡 +ЩИТ', col: '#00b4ff', life: 0.7 });
+            } else if (t.bossKind === 'summoner' && targets.length < 15) {
+              t.abilityCd = 5.0;
+              for (let m = 0; m < 2; m++) {
+                targets.push({
+                  lon: viewMode === '2d' ? t.lon + (m ? 6 : -6) : normLon(t.lon + (m ? 7 : -7)),
+                  lat: t.lat + (m ? 4 : -4), type: 'normal', isBoss: false, hits: 0, fading: false,
+                  spr: spriteBank.normals[0], hp: 1, maxHp: 1, hitFlash: 0, scale: 0.2, size: 74,
+                  vLon: t.vLon * (m ? 1.1 : -1.1), vLat: (m ? 8 : -8),
+                  waveAmp: 8, waveFreq: 2.4, phase: m * 2, jukeCd: 99, life: 14
+                });
+              }
+              popups.push({ lon: t.lon, lat: t.lat + 5, text: '👥 ПРИЗЫВ!', col: '#00ff88', life: 0.75 });
+            }
+          }
+        }
+
         if (viewMode === '2d') {
           t.lon += t.vLon * dt;
           t.lat += (t.vLat + waveVy) * dt;
@@ -1398,6 +1502,37 @@
         } else {
           t.lon = normLon(t.lon + t.vLon * dt);
           t.lat = Math.max(-35, Math.min(35, t.lat + (t.vLat + waveVy) * dt));
+        }
+      }
+
+      // Слияние двух простых целей в Двухголового Мутанта (с 12 ур. при серии побед >=2, шанс 1/8)
+      if (!tutMode && !testMode && getLvlNum() >= 12 && (save.winStreak || 0) >= 2 && spriteBank.twins) {
+        for (let i = targets.length - 1; i >= 1; i--) {
+          const a = targets[i];
+          if (a.type !== 'normal' || a.isBoss || a.isTwin || a.fading || a.scale < 0.7) continue;
+          for (let j = i - 1; j >= 0; j--) {
+            const b = targets[j];
+            if (b.type !== 'normal' || b.isBoss || b.isTwin || b.fading || b.scale < 0.7) continue;
+            const dLon = viewMode === '2d' ? Math.abs(a.lon - b.lon) : Math.abs(diffLon(a.lon, b.lon));
+            if (dLon < 4.5 && Math.abs(a.lat - b.lat) < 4.5 && !a.mergeChecked) {
+              a.mergeChecked = true;
+              if (Math.random() < 0.125) {
+                const twinHp = Math.max(3, (a.maxHp + b.maxHp) * 3);
+                const twinSh = Math.max(2, Math.round(twinHp / 1.5));
+                a.isTwin = true;
+                a.spr = spriteBank.twins[0];
+                a.maxHp = twinHp; a.hp = twinHp;
+                a.maxShield = twinSh; a.shield = twinSh;
+                a.size *= 1.32;
+                a.vLon *= 0.5; a.vLat *= 0.5;
+                a.life = 28;
+                targets.splice(j, 1);
+                i--;
+                popups.push({ lon: a.lon, lat: a.lat, text: '🧬 СЛИЯНИЕ x3!', col: '#c77dff', life: 1.0 });
+                break;
+              }
+            }
+          }
         }
       }
 
