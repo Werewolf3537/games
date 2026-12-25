@@ -604,12 +604,16 @@
           userId: save.uid,
           name: save.name,
           score: addScore,
-          totalXp: save.totalXp
+          totalXp: save.totalXp,
+          lastResetEpoch: save.lastResetEpoch || 0
         })
       });
       const data = await resp.json();
       if (data.ok) {
-        if (data.resetEpoch && data.resetEpoch > (save.lastResetEpoch || 0)) {
+        const meRow = Array.isArray(data.top) ? data.top.find(u => u.id === save.uid) : null;
+        const personalReset = meRow?.resetAt || 0;
+        const targetEpoch = Math.max(data.resetEpoch || 0, personalReset);
+        if (targetEpoch > (save.lastResetEpoch || 0)) {
           localStorage.removeItem('neon_save');
           localStorage.removeItem('neon_game_cfg');
           save.totalXp = 0; save.wallet = 0; save.unlockedDiff = 0; save.diff = 0;
