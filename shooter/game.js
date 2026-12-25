@@ -427,8 +427,15 @@
       };
     }
     if ($('btn-skip-tut')) {
-      $('btn-skip-tut').onclick = () => finishTutorial();
+      $('btn-skip-tut').onclick = () => finishTutorial(true);
     }
+    if ($('btn-tut-play')) {
+      $('btn-tut-play').onclick = () => finishTutorial(true);
+    }
+    if ($('btn-tut-menu')) {
+      $('btn-tut-menu').onclick = () => finishTutorial(false);
+    }
+
     if ($('btn-test-ctrl')) {
       $('btn-test-ctrl').onclick = () => {
         GameSFX.unlock();
@@ -576,60 +583,71 @@
     updateGoalUI();
   }
 
-  function setTutStep(step) {
-    tutStep = step;
-    targets.length = 0;
-    aimX = 0; aimY = 0; lon = 0; lat = 0;
-    const steps = [
-      '',
-      'Ведите пальцем по экрану — прицел сам откроет огонь при наведении на духа!',
-      'Обойма почти пуста! Нажмите на обойму в углу экрана (или Пробел), чтобы перезарядить.',
-      'Стреляйте в бронированного духа — когда он замигает «ТАП!!!», нажмите по нему пальцем (+3 патр. и +4с)!',
-      'Быстро сбейте 3 духов подряд, чтобы зарядить шкалу БЕРСЕРКА до 100%!',
-      'Выстрелите в красную ВЗРЫВНУЮ СФЕРУ в центре — она уничтожит всех врагов вокруг!'
-    ];
-    $('tut-step').textContent = `ОБУЧЕНИЕ · ШАГ ${step} / 5`;
-    $('tut-text').textContent = steps[step] || '';
-    const u = applyDeviceUI();
-    const baseSz = 96 * (u.targetScale || 1);
+  function animateTutBanner(applyFn) {
+    const b = $('tut-banner');
+    if (!b || b.classList.contains('hidden')) { applyFn(); return; }
+    b.classList.add('slide-out');
+    setTimeout(() => {
+      applyFn();
+      b.classList.remove('slide-out');
+      b.classList.add('slide-in');
+      void b.offsetWidth;
+      b.classList.remove('slide-in');
+    }, 240);
+  }
 
-    if (step === 1) {
-      ammo = CFG.maxAmmo; reloading = false; renderAmmo();
-      [-14, 14].forEach(lx => targets.push({
-        lon: lx, lat: 0, type: 'normal', isBoss: false, hits: 0, fading: false,
-        spr: spriteBank.normals[0], hp: 1, maxHp: 1, hitFlash: 0, scale: 0.9, size: baseSz,
-        vLon: 0, vLat: 0, waveAmp: 0, waveFreq: 1, phase: 0, jukeCd: 99, life: 999
-      }));
-    } else if (step === 2) {
-      ammo = 1; reloading = false; renderAmmo();
-    } else if (step === 3) {
-      ammo = CFG.maxAmmo; reloading = false; renderAmmo();
-      targets.push({
-        lon: 0, lat: 0, type: 'normal', isBoss: false, hits: 0, fading: false,
-        spr: spriteBank.normals[1] || spriteBank.normals[0], hp: 3, maxHp: 3, hitFlash: 0,
-        scale: 0.95, size: baseSz * 1.15, vLon: 0, vLat: 0, waveAmp: 0, waveFreq: 1, phase: 0, jukeCd: 99, life: 999
-      });
-    } else if (step === 4) {
-      ammo = CFG.maxAmmo; reloading = false; renderAmmo();
-      berserkCharge = 55; berserkTimer = 0; updateBerserkUI();
-      [-18, 0, 18].forEach((lx, idx) => targets.push({
-        lon: lx, lat: (idx % 2 === 0 ? -5 : 5), type: 'normal', isBoss: false, hits: 0, fading: false,
-        spr: spriteBank.normals[idx % spriteBank.normals.length], hp: 1, maxHp: 1, hitFlash: 0,
-        scale: 0.95, size: baseSz, vLon: 0, vLat: 0, waveAmp: 0, waveFreq: 1, phase: 0, jukeCd: 99, life: 999
-      }));
-    } else if (step === 5) {
-      ammo = CFG.maxAmmo; reloading = false; berserkTimer = 0; berserkCharge = 0; updateBerserkUI(); renderAmmo();
-      targets.push({
-        lon: 0, lat: 0, type: 'bomb', isBoss: false, hits: 0, fading: false,
-        spr: spriteBank.bombs[0], hp: 1, maxHp: 1, hitFlash: 0,
-        scale: 1, size: baseSz * 1.05, vLon: 0, vLat: 0, waveAmp: 0, waveFreq: 1, phase: 0, jukeCd: 99, life: 999
-      });
-      [[-18, -8], [18, -8], [-16, 10], [16, 10]].forEach(([lx, ly], idx) => targets.push({
-        lon: lx, lat: ly, type: 'normal', isBoss: false, hits: 0, fading: false,
-        spr: spriteBank.normals[idx % spriteBank.normals.length], hp: 2, maxHp: 2, hitFlash: 0,
-        scale: 0.95, size: baseSz * 0.9, vLon: 0, vLat: 0, waveAmp: 0, waveFreq: 1, phase: 0, jukeCd: 99, life: 999
-      }));
-    }
+  function setTutStep(step, immediate = false) {
+    const applyStep = () => {
+      tutStep = step;
+      targets.length = 0;
+      const steps = [
+        '',
+        'Ведите пальцем по экрану — прицел сам откроет огонь при наведении на духа!',
+        'Обойма почти пуста! Нажмите на обойму в углу экрана (или Пробел), чтобы перезарядить.',
+        'Наведите прицел на Босса справа. Когда огонь прекратится и замигает «ТАП!!!», успейте тапнуть по нему за 5 сек (+3 патр. и +4с)!',
+        'Быстро сбейте 3 духов подряд, чтобы зарядить шкалу БЕРСЕРКА до 100% (бесконечные патроны и ×2 очки)!',
+        'Обучение пройдено! Вы готовы к бою — выберите действие ниже:'
+      ];
+      $('tut-step').textContent = step <= 4 ? `ОБУЧЕНИЕ · ШАГ ${step} / 4` : 'ОБУЧЕНИЕ ЗАВЕРШЕНО';
+      $('tut-text').textContent = steps[step] || '';
+      $('tut-end-btns')?.classList.toggle('hidden', step !== 5);
+      $('btn-skip-tut')?.classList.toggle('hidden', step === 5);
+
+      const u = applyDeviceUI();
+      const baseSz = 96 * (u.targetScale || 1);
+
+      if (step === 1) {
+        ammo = CFG.maxAmmo; reloading = false; renderAmmo();
+        [[-16, -6], [16, 6]].forEach(([lx, ly]) => targets.push({
+          lon: normLon(lon + lx), lat: ly, type: 'normal', isBoss: false, hits: 0, fading: false,
+          spr: spriteBank.normals[0], hp: 1, maxHp: 1, hitFlash: 0, scale: 0.95, size: baseSz,
+          vLon: 0, vLat: 0, waveAmp: 0, waveFreq: 1, phase: 0, jukeCd: 99, life: 999
+        }));
+      } else if (step === 2) {
+        ammo = 1; reloading = false; renderAmmo();
+      } else if (step === 3) {
+        ammo = CFG.maxAmmo; reloading = false; renderAmmo();
+        const bossHp = Math.max(5, (save.upg.dmg || 1) * 5);
+        targets.push({
+          lon: normLon(lon + 17), lat: -4, type: 'normal', isBoss: true, hits: 0, fading: false,
+          spr: spriteBank.normals[1] || spriteBank.normals[0], hp: bossHp, maxHp: bossHp, hitFlash: 0,
+          scale: 1, size: baseSz * 1.25, vLon: 0, vLat: 0, waveAmp: 0, waveFreq: 1, phase: 0, jukeCd: 99, life: 999
+        });
+      } else if (step === 4) {
+        ammo = CFG.maxAmmo; reloading = false; renderAmmo();
+        berserkCharge = 55; berserkTimer = 0; updateBerserkUI();
+        [[-18, -7], [15, -8], [18, 8]].forEach(([lx, ly], idx) => targets.push({
+          lon: normLon(lon + lx), lat: ly, type: 'normal', isBoss: false, hits: 0, fading: false,
+          spr: spriteBank.normals[idx % spriteBank.normals.length], hp: 1, maxHp: 1, hitFlash: 0,
+          scale: 0.95, size: baseSz, vLon: 0, vLat: 0, waveAmp: 0, waveFreq: 1, phase: 0, jukeCd: 99, life: 999
+        }));
+      } else if (step === 5) {
+        save.tutorialDone = true;
+        saveState();
+      }
+    };
+    if (immediate) applyStep();
+    else animateTutBanner(applyStep);
   }
 
   function startTutorial() {
@@ -637,63 +655,34 @@
     lockMaxSheet();
     reloadAssets(true);
     score = 0; combo = 1; timeLeft = 99; ammo = CFG.maxAmmo; reloading = false;
+    lon = 0; lat = 0; aimX = 0; aimY = 0;
     berserkCharge = 0; berserkTimer = 0; updateBerserkUI();
     rageMode = false; rageBannerTimer = 0;
     targets.length = 0; particles.length = 0; popups.length = 0;
     updateGoalUI();
-    $('tut-banner').classList.remove('hidden');
+    $('tut-banner').classList.remove('hidden', 'slide-out', 'slide-in');
+    $('tut-end-btns')?.classList.add('hidden');
     $('overlay').classList.add('hidden');
     $('round-modal')?.classList.add('hidden');
     updateHUD(); renderAmmo(); playing = true;
-    setTutStep(1);
+    setTutStep(1, true);
   }
 
-  function finishTutorial() {
+  function finishTutorial(goPlay = true) {
     tutMode = false; tutStep = 0;
     save.tutorialDone = true;
     saveState();
     $('tut-banner').classList.add('hidden');
     berserkCharge = 0; berserkTimer = 0; updateBerserkUI();
-    startGame(false);
+    if (goPlay) {
+      startGame(false);
+    } else {
+      playing = false; document.body.style.cursor = '';
+      renderMenu();
+      $('overlay').classList.remove('hidden');
+    }
   }
 
-  function triggerBombExplosion(bomb) {
-    GameSFX.boom();
-    shake = 48;
-    const bPr = project(bomb.lon, bomb.lat);
-    for (let i = 0; i < 28; i++) {
-      const ang = (Math.PI * 2 * i) / 28, spd = 110 + Math.random() * 190;
-      particles.push({ lon: bomb.lon, lat: bomb.lat, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, col: i % 2 ? '#ff5400' : '#ffbe0b', life: 0.85 });
-    }
-    popups.push({ lon: bomb.lon, lat: bomb.lat, text: 'БА-БАХ! 💥', col: '#ffbe0b', life: 1.2 });
-    const mult = isSurvival() ? (getCurLvl().scoreMult || 1) : 1;
-
-    for (let i = targets.length - 1; i >= 0; i--) {
-      const other = targets[i];
-      if (other === bomb || other.type === 'zero' || other.type === 'clock') continue;
-      const oPr = project(other.lon, other.lat);
-      const dist = (bPr.vis && oPr.vis) ? Math.hypot(oPr.x - bPr.x, oPr.y - bPr.y) : 9999;
-      if (dist <= Math.max(W, H) * 0.45) {
-        const blastDmg = Math.max(2, Math.ceil(other.maxHp * 0.55));
-        other.hp -= blastDmg;
-        other.hitFlash = 0.25;
-        if (other.hp <= 0) {
-          spawnBurst(other);
-          if (other.isBoss) killBoss++;
-          else if (rageMode) killAngry++;
-          else killNormal++;
-          const pts = Math.max(15, Math.round(16 * other.maxHp * mult * (berserkTimer > 0 ? 2 : 1)));
-          score += pts;
-          addBerserkCharge(18);
-          popups.push({ lon: other.lon, lat: other.lat, text: `+${pts}`, col: '#ffbe0b', life: 1.0 });
-          targets.splice(i, 1);
-        } else {
-          popups.push({ lon: other.lon, lat: other.lat, text: `-${blastDmg} HP`, col: '#ff5400', life: 0.8 });
-        }
-      }
-    }
-    updateHUD();
-  }
 
   function addBerserkCharge(amount) {
     if (berserkTimer > 0) return;
@@ -731,7 +720,7 @@
           particles.push({ lon: t.lon, lat: t.lat, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, col: '#ff7b00', life: 0.8 });
         }
         const mult = isSurvival() ? (getCurLvl().scoreMult || 1) : 1;
-        const pts = Math.max(25, Math.round(24 * t.maxHp * (t.isBoss ? 3.5 : 1) * mult * (berserkTimer > 0 ? 2 : 1)));
+        const pts = Math.max(15, Math.round(14 * t.maxHp * (t.isBoss ? 2.5 : 1) * mult * (berserkTimer > 0 ? 2 : 1)));
         score += pts;
         if (t.isBoss) killBoss++;
         else if (rageMode) killAngry++;
@@ -740,7 +729,7 @@
         targets.splice(i, 1);
         updateHUD();
         if (!tutMode && !testMode && !isSurvival() && !rageMode && score >= getGoalScore()) triggerRage(true);
-        if (tutMode && tutStep === 3) setTimeout(() => setTutStep(4), 650);
+        if (tutMode && tutStep === 3) setTimeout(() => setTutStep(4), 700);
         return true;
       }
     }
@@ -808,15 +797,12 @@
     const r = Math.random();
     let type = 'normal', isBoss = false, timeBonus = 0, clockHp = 1;
 
-    // Взрывная сфера как спасательный бонус при малом времени (<12с) или отставании по очкам
-    const behindGoal = !isSurvival() && timeLeft < 16 && score < getGoalScore() * 0.65;
-    const bombChance = (timeLeft < 12 || behindGoal) ? 0.12 : 0.03;
+    // Поблажка: когда в Выживании остаётся < 10 сек, часы выпадают в 3 раза чаще
     const clockChance = isSurvival() ? (timeLeft < 10 ? 0.38 : 0.15) : 0;
     const bossChance = isSurvival() ? (1 / 26) : (1 / 45);
 
-    if (r < bombChance && !targets.some(x => x.type === 'bomb')) {
-      type = 'bomb';
-    } else if (clockChance > 0 && r < bombChance + clockChance) {
+    if (clockChance > 0 && r < clockChance) {
+
       type = 'clock';
       if (Math.random() < 0.22) {
         isBoss = true;
@@ -834,9 +820,7 @@
     }
 
     const normPool = (rageMode && spriteBank.angryNormals) ? spriteBank.angryNormals : spriteBank.normals;
-    const poolSpr = type === 'bomb'
-      ? spriteBank.bombs
-      : (type === 'clock' ? spriteBank.clocks : (type === 'zero' ? spriteBank.zeros : normPool));
+    const poolSpr = type === 'clock' ? spriteBank.clocks : (type === 'zero' ? spriteBank.zeros : normPool);
     const sprHolder = poolSpr[Math.floor(Math.random() * poolSpr.length)];
 
     // Влияние прокачки оружия: мощное оружие ощутимо облегчает старт, а затем волна снова подтягивает HP
@@ -844,7 +828,7 @@
     const upgEase = Math.max(0.55, 1 - (dmgLvl - 1) * 0.06);
     const rageHpMult = (rageMode && type === 'normal') ? 2 : 1;
     const baseHp = Math.max(1, Math.round(lvl.baseHp * upgEase * (0.9 + skill * 0.1) * rageHpMult));
-    const maxHp = (type === 'zero' || type === 'bomb') ? 1 : (type === 'clock' ? clockHp : (isBoss ? Math.max(6, baseHp * 5) : baseHp));
+    const maxHp = type === 'zero' ? 1 : (type === 'clock' ? clockHp : (isBoss ? Math.max(6, baseHp * 5) : baseHp));
     const baseSz = (isBoss ? 124 : (type === 'clock' ? (76 + clockHp * 6) : 92)) * (u.targetScale || 1);
     const spd = lvl.speedMult * (rageMode ? 1.14 : 1) * (isBoss ? 0.85 : 1);
 
@@ -893,13 +877,6 @@
     const dmg = save.upg.dmg || 1;
     const mult = isSurvival() ? (getCurLvl().scoreMult || 1) : 1;
 
-    if (t.type === 'bomb') {
-      targets.splice(targets.indexOf(t), 1);
-      triggerBombExplosion(t);
-      if (tutMode && tutStep === 5) setTimeout(() => finishTutorial(), 900);
-      return;
-    }
-
     if (t.type === 'zero') {
       combo = 1; GameSFX.zero(); spawnBurst(t);
       popups.push({ lon: t.lon, lat: t.lat, text: 'СБРОС x1', col: '#ff2a55', life: 1.0 });
@@ -910,21 +887,24 @@
     t.hp -= dmg; t.hitFlash = 0.16; t.hits = (t.hits || 0) + 1;
     if (t.hp > 0) {
       GameSFX.shoot(combo);
-      // Перевод жирной цели или Босса в окно оглушения для тап-добивания (1.4 сек)
-      if (!t.staggerUsed && t.type === 'normal' && t.maxHp >= 2 && t.hp / t.maxHp <= 0.5) {
+      // Добивание: только если на цель ушло >3 выстрелов, шанс 1/5 (в обучении на шаге 3 — 100% и таймер 5с)
+      const isTutBoss = tutMode && tutStep === 3;
+      const canStagger = isTutBoss ? (t.hits >= 3) : (t.hits > 3 && Math.random() < 0.2);
+      if (!t.staggerUsed && t.type === 'normal' && canStagger) {
+        const dur = isTutBoss ? 5.0 : 1.4;
         t.staggered = true;
         t.staggerUsed = true;
-        t.staggerMax = 1.4;
-        t.staggerTimer = 1.4;
+        t.staggerMax = dur;
+        t.staggerTimer = dur;
         lockTarget = null;
         lockTime = 0;
         return;
       }
-      // Приятный бонус за каждое попадание по жирной/бронированной цели
-      const hitBonus = Math.max(2, Math.round(3 * mult * (t.isBoss ? 2 : 1)));
+      // Небольшой бонус за попадание по бронированной цели
+      const hitBonus = Math.max(1, Math.round(1.5 * mult * (t.isBoss ? 1.5 : 1)));
       score += hitBonus;
       updateHUD();
-      popups.push({ lon: t.lon, lat: t.lat - 4, text: `+${hitBonus}`, col: '#80ffea', life: 0.55 });
+      popups.push({ lon: t.lon, lat: t.lat - 4, text: `+${hitBonus}`, col: '#80ffea', life: 0.5 });
       if (t.isBoss && t.hits % 3 === 0) {
         const dash = viewMode === '2d' ? 10 : 13;
         t.lon = viewMode === '2d'
@@ -944,10 +924,10 @@
     else if (t.type === 'normal') killNormal++;
 
     const basePts = t.type === 'clock'
-      ? (25 * t.maxHp * (t.isBoss ? 3 : 1))
-      : (14 * t.maxHp * (t.isBoss ? 3.5 : 1));
+      ? (15 * t.maxHp * (t.isBoss ? 2.5 : 1))
+      : (9 * t.maxHp * (t.isBoss ? 2.5 : 1));
     const bskMult = berserkTimer > 0 ? 2 : 1;
-    const pts = Math.max(1, Math.round(basePts * (1 + (combo - 1) * 0.25) * mult * (rageMode ? 1.5 : 1) * bskMult));
+    const pts = Math.max(1, Math.round(basePts * (1 + (combo - 1) * 0.2) * mult * (rageMode ? 1.5 : 1) * bskMult));
     score += pts; combo = Math.min(8, combo + 1);
     if (t.type === 'normal') addBerserkCharge(18);
     if (t.isBoss) bossBonusScore += pts;
@@ -1328,10 +1308,18 @@
       for (let i = targets.length - 1; i >= 0; i--) {
         const t = targets[i];
         if (t.staggered) {
-          if (!tutMode) t.staggerTimer -= dt;
-          if (t.staggerTimer <= 0) t.staggered = false;
+          t.staggerTimer -= dt;
+          if (t.staggerTimer <= 0) {
+            t.staggered = false;
+            if (tutMode && tutStep === 3) {
+              t.staggerUsed = false;
+              t.hp = t.maxHp;
+              t.hits = 0;
+            }
+          }
           continue;
         }
+
         if (!t.isBoss && !tutMode) {
           t.life -= dt;
           if (t.life <= 0) t.fading = true;
