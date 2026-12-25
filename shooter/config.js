@@ -65,35 +65,6 @@ window.DEFAULT_CONFIG = {
       "zeroChance": 0.22
     }
   ],
-  "difficulties": [
-    {
-      "id": 0,
-      "title": "I. НЕОН",
-      "color": "#2ea87e",
-      "hpMult": 1,
-      "speedMult": 1,
-      "scoreMult": 1,
-      "reqMult": 1
-    },
-    {
-      "id": 1,
-      "title": "II. КОШМАР",
-      "color": "#d97724",
-      "hpMult": 2.6,
-      "speedMult": 1.22,
-      "scoreMult": 1.45,
-      "reqMult": 1.85
-    },
-    {
-      "id": 2,
-      "title": "III. АБСОЛЮТ",
-      "color": "#c9364f",
-      "hpMult": 5.5,
-      "speedMult": 1.45,
-      "scoreMult": 2,
-      "reqMult": 3.1
-    }
-  ],
   "bots": {
     "runsPerDay": 3,
     "list": [

@@ -40,7 +40,10 @@
   if (!save.bestSurvSec) save.bestSurvSec = 0;
   if (!save.nextGoal) save.nextGoal = save.nextGoalByDiff?.[0] || 150;
   if (!save.sens3d || save.sens3d < 80 || save.sens3d > 120) save.sens3d = 100;
-  if (!save.sens2d || save.sens2d < 80 || save.sens2d > 120) save.sens2d = 100;
+  if (!save.sens2d || save.sens2d < 80 || save.sens2d > 120 || save.sens2dVer !== 2) {
+    save.sens2d = 100;
+    save.sens2dVer = 2;
+  }
   let onlineTop = [];
   const targets = [], particles = [], popups = [];
   let panoHolder = GameAssets.loadPano(CFG, viewMode, () => {
@@ -183,15 +186,15 @@
     if (testMode) return CFG.levels[0];
     if (isSurvival()) {
       const sf = save.survFactor || 1.0;
-      const wave = Math.floor(survivalElapsed / 22);
-      const ptsBoost = Math.floor(score / 400);
-      const power = (wave + ptsBoost * 0.5) * sf;
+      const wave = Math.floor(survivalElapsed / 20);
+      const ptsBoost = Math.floor(score / 500);
+      const power = (wave + ptsBoost * 0.7) * sf;
       return {
         id: 'survival', targetScore: 0,
-        baseHp: Math.max(1, Math.round((1 + power * 0.7) * sf)),
-        speedMult: Math.min(1.95, 0.95 + power * 0.08),
-        scoreMult: +(1 + power * 0.2).toFixed(2),
-        zeroChance: Math.min(0.22, 0.12 + wave * 0.015)
+        baseHp: Math.max(1, Math.round((1 + power * 1.35) * sf)),
+        speedMult: Math.min(1.22, 0.9 + power * 0.018),
+        scoreMult: +(1 + power * 0.22).toFixed(2),
+        zeroChance: Math.min(0.2, 0.11 + wave * 0.012)
       };
     }
     return CFG.levels[(save.selLvl || 1) - 1] || CFG.levels[0];
@@ -331,6 +334,8 @@
       $('btn-send-fb').onclick = async () => {
         const txt = ($('in-fb-text')?.value || '').trim();
         if (!txt) return;
+        const uMax = window.WebApp?.initDataUnsafe?.user || window.parent?.WebApp?.initDataUnsafe?.user || {};
+        const contact = ($('in-fb-contact')?.value || '').trim() || (uMax.username ? '@' + uMax.username : '');
         const btn = $('btn-send-fb');
         btn.disabled = true; btn.textContent = 'ОТПРАВКА...';
         try {
@@ -342,10 +347,12 @@
               gameId: CFG.maxBot?.gameId || 'shooter',
               userId: save.uid,
               name: save.name,
+              contact,
               text: txt
             })
           });
           $('in-fb-text').value = '';
+          if ($('in-fb-contact')) $('in-fb-contact').value = '';
           $('fb-modal').classList.add('hidden');
           alert('Спасибо! Сообщение отправлено разработчику.');
         } catch (e) {
@@ -448,7 +455,9 @@
       const card = e.target.closest('.card');
       if (!card) { e.preventDefault(); return; }
       const dy = (e.touches[0]?.clientY || 0) - touchStartY;
-      if (card.scrollTop <= 0 && dy > 0) e.preventDefault();
+      const atTop = card.scrollTop <= 0 && dy > 0;
+      const atBottom = card.scrollTop + card.clientHeight >= card.scrollHeight - 1 && dy < 0;
+      if (atTop || atBottom) e.preventDefault();
     }, { passive: false });
     cvs.addEventListener('touchstart', e => {
       e.preventDefault();
@@ -466,9 +475,9 @@
       const dx = e.clientX - px, dy = e.clientY - py;
       px = e.clientX; py = e.clientY;
       if (viewMode === '2d') {
-        // 100% на шкале соответствует комфортным 80% от прежней базы
-        const s2d = 0.92 * ((save.sens2d || 100) / 100);
-        const maxX = W / 2 - 20, maxY = H / 2 - 20;
+        // 100% на шкале соответствует прежним 115%
+        const s2d = 1.058 * ((save.sens2d || 100) / 100);
+        const maxX = W / 2 - 32, maxY = H / 2 - 42;
         aimX = Math.max(-maxX, Math.min(maxX, aimX + dx * s2d));
         aimY = Math.max(-maxY, Math.min(maxY, aimY + dy * s2d));
         return;
@@ -926,15 +935,17 @@
 
     const maxX = Math.max(1, W / 2 - 32), maxY = Math.max(1, H / 2 - 42);
     if (viewMode === '2d') {
-      // Прицел остаётся там, куда его навели; камера едет, когда до края экрана <= 20px (плюс небольшая зона подхвата)
-      const edgeX = W / 2 - 34, edgeY = H / 2 - 34;
-      const camSpd = 68 * ((save.sens2d || 100) / 100);
-      if (Math.abs(aimX) >= edgeX) {
-        lon = Math.max(-55, Math.min(55, lon + Math.sign(aimX) * camSpd * dt));
+      const nx = aimX / maxX, ny = aimY / maxY;
+      const s2dMult = (save.sens2d || 100) / 100;
+      if (Math.abs(nx) > 0.06) {
+        const tx = (Math.abs(nx) - 0.06) / 0.94;
+        lon = Math.max(-55, Math.min(55, lon + Math.sign(nx) * (tx * 0.55 + Math.pow(tx, 1.4) * 0.45) * 78 * s2dMult * dt));
       }
-      if (Math.abs(aimY) >= edgeY) {
-        lat = Math.max(-22, Math.min(22, lat - Math.sign(aimY) * camSpd * 0.65 * dt));
+      if (Math.abs(ny) > 0.06) {
+        const ty = (Math.abs(ny) - 0.06) / 0.94;
+        lat = Math.max(-22, Math.min(22, lat - Math.sign(ny) * (ty * 0.55 + Math.pow(ty, 1.4) * 0.45) * 42 * s2dMult * dt));
       }
+      if (!isDown) { const r = 1 - Math.exp(-6.5 * dt); aimX *= (1 - r); aimY *= (1 - r); }
     } else {
       const nx = aimX / maxX, ny = aimY / maxY;
       if (Math.abs(nx) > 0.06) {
