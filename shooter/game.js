@@ -9,11 +9,18 @@
   let viewMode = localStorage.getItem('view_mode') || '3d';
   let lockTarget = null, lockTime = 0, lastFrame = 0, spawnTimer = 0;
   let shake = 0, emptyBeepCd = 0, hitFlashTimer = 0, survivalElapsed = 0, bossBonusScore = 0;
+  let shotsCount = 0, killNormal = 0, killAngry = 0, killBoss = 0;
   let rageMode = false, rageBannerTimer = 0;
   let glState = null, challengeGoal = 0;
 
+  const urlParams = new URLSearchParams(location.search);
+  if (urlParams.get('reset') === '1') {
+    localStorage.removeItem('neon_save');
+    localStorage.removeItem('neon_game_cfg');
+  }
+
   // Читаем вызов от друга из URL (?challenge=beat_4800) или из start_param MAX
-  const rawChal = new URLSearchParams(location.search).get('challenge')
+  const rawChal = urlParams.get('challenge')
     || window.WebApp?.initDataUnsafe?.start_param || '';
   const mChal = rawChal.match(/beat_(\d+)/);
   if (mChal) challengeGoal = parseInt(mChal[1], 10) || 0;
@@ -24,7 +31,7 @@
     name: 'Игрок_' + Math.floor(100 + Math.random() * 899),
     totalXp: 0, wallet: 0, unlockedDiff: 0, diff: 0,
     unlockedByDiff: { 0: 1, 1: 1, 2: 1 },
-    selLvl: 1, survivalUnlocked: false, skillFactor: 1.0, goalBoost: 1.0,
+    selLvl: 1, survivalUnlocked: false, skillFactor: 1.0, nextGoalByDiff: { 0: 150, 1: 320, 2: 580 },
     upg: { dmg: 1, reload: 1, fire: 1 }
   }, JSON.parse(localStorage.getItem('neon_save') || 'null') || {});
   if (!save.unlockedByDiff) {
@@ -32,7 +39,7 @@
     save.unlockedDiff = Math.max(save.unlockedDiff || 0, save.diff || 0);
   }
   if (!save.skillFactor) save.skillFactor = 1.0;
-  if (!save.goalBoost) save.goalBoost = 1.0;
+  if (!save.nextGoalByDiff) save.nextGoalByDiff = { 0: 150, 1: 320, 2: 580 };
   let onlineTop = [];
   const targets = [], particles = [], popups = [];
   let panoHolder = GameAssets.loadPano(CFG, viewMode, () => {
@@ -160,7 +167,12 @@
   function getLockMs() { return Math.max(55, CFG.baseLockMs - (save.upg.fire - 1) * 14); }
   function getGoalScore() {
     if (isSurvival()) return 0;
-    return Math.round(getCurLvl().targetScore * getCurDiff().reqMult * (save.goalBoost || 1.0));
+    const d = save.diff || 0;
+    const baseByDiff = [150, 320, 580][d] || 150;
+    const stepByDiff = [65, 110, 170][d] || 65;
+    const lvlStepGoal = baseByDiff + ((save.selLvl || 1) - 1) * stepByDiff;
+    const dynamicGoal = save.nextGoalByDiff?.[d] || baseByDiff;
+    return Math.max(lvlStepGoal, dynamicGoal);
   }
   function updateGoalUI() {
     $('goal-wrap').innerHTML = isSurvival() ? 'Режим: <b>∞ Выживание (+часы)</b>' : `Цель: <b id="goal-score">${getGoalScore()}</b>`;
@@ -205,13 +217,7 @@
   function renderMenu() {
     const botsList = updateBotProgress();
     const diff = getCurDiff();
-    if (!playing && $('result-banner').classList.contains('hidden')) {
-      $('modal-title').textContent = CFG.gameTitle || 'NEON SPIRIT 360';
-      if (challengeGoal > 0) {
-        $('result-banner').innerHTML = `⚔ Вызов от друга: набери больше <b>${challengeGoal}</b> оч. за раунд!`;
-        $('result-banner').classList.remove('hidden');
-      }
-    }
+    $('modal-title').textContent = CFG.gameTitle || 'SHOOTER';
     $('diff-shell').className = 'diff-shell d-' + diff.id;
     $('player-name').value = save.name;
     $('wallet-pts').textContent = save.wallet;
@@ -236,7 +242,7 @@
     CFG.levels.forEach(l => {
       const b = document.createElement('button');
       const locked = l.id > maxUnlocked;
-      b.innerHTML = `${locked ? '🔒 ' : ''}Уровень ${l.id}<small>Цель: ${Math.round(l.targetScore * diff.reqMult * (save.goalBoost || 1))}</small>`;
+      b.innerHTML = `${locked ? '🔒 ' : ''}Уровень ${l.id}<small>${diff.title.split(' ')[1]}</small>`;
       b.disabled = locked;
       b.classList.toggle('active', l.id === save.selLvl);
       b.onclick = () => { save.selLvl = l.id; saveState(); renderMenu(); };
@@ -393,11 +399,13 @@
     reloadAssets(true);
     score = 0; combo = 1; timeLeft = CFG.roundTime; ammo = CFG.maxAmmo; reloading = false;
     survivalElapsed = 0; hitFlashTimer = 0; bossBonusScore = 0;
+    shotsCount = 0; killNormal = 0; killAngry = 0; killBoss = 0;
     rageMode = false; rageBannerTimer = 0;
     lon = 0; lat = 0; aimX = 0; aimY = 0;
     targets.length = 0; particles.length = 0; popups.length = 0;
     updateGoalUI();
-    $('overlay').classList.add('hidden'); $('result-banner').classList.add('hidden');
+    $('overlay').classList.add('hidden');
+    $('round-modal')?.classList.add('hidden');
     updateHUD(); renderAmmo(); playing = true;
   }
 
@@ -483,7 +491,7 @@
 
   function shoot(t) {
     if (reloading || ammo <= 0) return;
-    ammo--; renderAmmo(); shake = t.isBoss ? 42 : 30;
+    ammo--; shotsCount++; renderAmmo(); shake = t.isBoss ? 42 : 30;
     hitFlashTimer = 0.16; $('crosshair').classList.add('hit-flash');
     const dmg = save.upg.dmg || 1;
     const mult = getCurDiff().scoreMult;
@@ -512,7 +520,11 @@
     }
 
     spawnBurst(t);
-    const basePts = t.type === 'clock' ? 12 : (5 * t.maxHp * (t.isBoss ? 3 : 1));
+    if (t.isBoss) killBoss++;
+    else if (t.type === 'normal' && rageMode) killAngry++;
+    else if (t.type === 'normal') killNormal++;
+
+    const basePts = t.type === 'clock' ? 20 : (10 * t.maxHp * (t.isBoss ? 3 : 1));
     const pts = Math.max(1, Math.round(basePts * (1 + (combo - 1) * 0.25) * mult * (rageMode ? 1.5 : 1)));
     score += pts; combo = Math.min(8, combo + 1);
     if (t.isBoss) bossBonusScore += pts;
@@ -537,60 +549,56 @@
 
     const goal = getGoalScore();
     const passed = !isSurvival() && score >= goal;
-    let msg = `Заработано: <b>+${score}</b> оч. (в рейтинг и кошелёк).<br>`;
+    const curD = save.diff || 0;
 
     if (!isSurvival() && goal > 0) {
       const cleanScore = Math.max(0, score - bossBonusScore);
       const ratio = cleanScore / goal;
       let sf = save.skillFactor || 1.0;
-      let gb = save.goalBoost || 1.0;
-      if (ratio >= 1.35) {
-        sf = Math.min(1.85, +(sf + 0.14).toFixed(2));
-        gb = Math.min(2.5, +(gb + Math.min(0.35, (ratio - 1.25) * 0.25)).toFixed(2));
-        msg += `⚡ Высокий темп (без учёта босса: ${cleanScore})! Сложность <b>${Math.round(sf * 100)}%</b>, планка целей повышена.<br>`;
-      } else if (ratio < 0.85) {
-        sf = Math.max(0.75, +(sf - 0.08).toFixed(2));
-        gb = Math.max(0.85, +(gb - 0.08).toFixed(2));
-        msg += `🛡 Баланс скорректирован до <b>${Math.round(sf * 100)}%</b>.<br>`;
-      }
+      if (ratio >= 1.35) sf = Math.min(1.75, +(sf + 0.1).toFixed(2));
+      else if (ratio < 0.85) sf = Math.max(0.8, +(sf - 0.08).toFixed(2));
       save.skillFactor = sf;
-      save.goalBoost = gb;
+
+      if (passed) {
+        save.nextGoalByDiff = save.nextGoalByDiff || {};
+        const stepMin = [65, 110, 170][curD] || 65;
+        save.nextGoalByDiff[curD] = Math.max(goal + stepMin, Math.round(cleanScore * 0.85));
+      }
     }
 
-    if (isSurvival()) {
-      msg += `Вы продержались <b>${Math.round(survivalElapsed)} сек.</b> в «Выживании»!`;
-    } else if (passed) {
-      const curD = save.diff || 0;
+    if (passed) {
       if (save.selLvl < CFG.levels.length) {
         save.unlockedByDiff[curD] = Math.max(save.unlockedByDiff[curD] || 1, save.selLvl + 1);
         save.selLvl += 1;
-        msg += `Цель <b>${goal}</b> выполнена! Открыт <b>Уровень ${save.selLvl}</b> (${getCurDiff().title}).`;
       } else if (curD < CFG.difficulties.length - 1) {
         save.diff = curD + 1;
         save.unlockedDiff = Math.max(save.unlockedDiff || 0, save.diff);
         save.selLvl = 1;
-        msg += `Круг пройден! Открыта сложность <b>${getCurDiff().title}</b>!`;
       } else {
         save.survivalUnlocked = true;
-        msg += `🏆 Все 3 круга пройдены! Разблокирован режим <b>«∞ Выживание»</b> с часами!`;
       }
-    } else {
-      msg += `До прохождения уровня нужно <b>${goal}</b> оч. Улучшите оружие и попробуйте снова!`;
     }
 
-    if (challengeGoal > 0 && score > challengeGoal) {
-      msg = `🏆 <b>ВЫЗОВ ПОБИТ!</b> Вы набрали <b>${score}</b> против <b>${challengeGoal}</b>.<br>` + msg;
-    }
+    saveState();
+    syncLeaderboard(score);
 
-    saveState(); renderMenu(); syncLeaderboard(score);
-    $('modal-title').textContent = isSurvival() ? 'ЗАБЕГ ЗАВЕРШЁН' : (passed ? 'УРОВЕНЬ ПРОЙДЕН!' : 'ВРЕМЯ ВЫШЛО');
+    $('rm-status').textContent = isSurvival()
+      ? `ВЫЖИВАНИЕ: ${Math.round(survivalElapsed)} СЕК.`
+      : (passed ? 'ЦЕЛЬ ДОСТИГНУТА!' : `НЕ ХВАТИЛО ${Math.max(0, goal - score)} ОЧ.`);
+    $('rm-score').textContent = `+${score}`;
+    $('rm-shots').textContent = shotsCount;
+    $('rm-normal').textContent = killNormal;
+    $('rm-angry').textContent = killAngry;
+    $('rm-boss').textContent = killBoss;
 
-    $('result-banner').innerHTML = msg;
-    $('result-banner').classList.remove('hidden');
-
-    const chBtn = $('btn-challenge');
-    if (chBtn) chBtn.onclick = () => shareChallenge(score > 0 ? score : (save.totalXp || 0));
-    $('overlay').classList.remove('hidden');
+    $('round-modal').classList.remove('hidden');
+    $('btn-rm-next').onclick = () => {
+      $('round-modal').classList.add('hidden');
+      renderMenu();
+      const chBtn = $('btn-challenge');
+      if (chBtn) chBtn.onclick = () => shareChallenge(score > 0 ? score : (save.totalXp || 0));
+      $('overlay').classList.remove('hidden');
+    };
   }
 
   async function syncLeaderboard(addScore) {

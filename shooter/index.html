@@ -59,8 +59,6 @@
         <button id="btn-start" class="primary start-top">СТАРТ: УР. 1 (I. НЕОН)</button>
       </div>
 
-      <div id="result-banner" class="result-box hidden"></div>
-
       <!-- Никнейм и Кошелёк очков -->
       <div class="player-row">
         <input id="player-name" type="text" maxlength="14" placeholder="Ваш никнейм">
@@ -106,6 +104,21 @@
         <label>Таблица лидеров (ТОП-15):</label>
         <div class="lb-list" id="lb-list"></div>
       </div>
+    </div>
+  </div>
+
+  <!-- Итоги раунда (показываются перед возвратом в меню) -->
+  <div id="round-modal" class="modal hidden">
+    <div class="card" style="max-width:360px; text-align:center;">
+      <h2 id="rm-status" style="font-size:18px; color:#00f5d4; margin-bottom:10px;">РАУНД ЗАВЕРШЁН</h2>
+      <div class="rm-grid">
+        <div class="rm-row"><span>Набрано баллов:</span><b id="rm-score" style="color:#ffbe0b; font-size:16px;">0</b></div>
+        <div class="rm-row"><span>Количество выстрелов:</span><b id="rm-shots">0</b></div>
+        <div class="rm-row"><span>Убито простых:</span><b id="rm-normal">0</b></div>
+        <div class="rm-row"><span>Убито злых:</span><b id="rm-angry" style="color:#ff2a55;">0</b></div>
+        <div class="rm-row"><span>Убито БОССОВ:</span><b id="rm-boss" style="color:#ffaa44;">0</b></div>
+      </div>
+      <button id="btn-rm-next" class="primary" style="margin-top:12px;">ПРОДОЛЖИТЬ</button>
     </div>
   </div>
 

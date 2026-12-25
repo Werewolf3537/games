@@ -24,106 +24,27 @@ window.DEFAULT_CONFIG = {
   "baseReloadMs": 2000,
   "baseLockMs": 175,
   "levels": [
-    {
-      "id": 1,
-      "name": "Ур. 1: Переулок",
-      "targetScore": 260,
-      "baseHp": 1,
-      "speedMult": 0.92,
-      "zeroChance": 0.12
-    },
-    {
-      "id": 2,
-      "name": "Ур. 2: Крыши",
-      "targetScore": 440,
-      "baseHp": 2,
-      "speedMult": 1.06,
-      "zeroChance": 0.15
-    },
-    {
-      "id": 3,
-      "name": "Ур. 3: Рынок",
-      "targetScore": 680,
-      "baseHp": 2,
-      "speedMult": 1.18,
-      "zeroChance": 0.18
-    },
-    {
-      "id": 4,
-      "name": "Ур. 4: Храм",
-      "targetScore": 980,
-      "baseHp": 3,
-      "speedMult": 1.3,
-      "zeroChance": 0.2
-    },
-    {
-      "id": 5,
-      "name": "Ур. 5: Цитадель",
-      "targetScore": 1350,
-      "baseHp": 4,
-      "speedMult": 1.42,
-      "zeroChance": 0.22
-    }
+    { "id": 1, "name": "Ур. 1: Переулок", "targetScore": 260, "baseHp": 1, "speedMult": 0.92, "zeroChance": 0.12 },
+    { "id": 2, "name": "Ур. 2: Крыши", "targetScore": 440, "baseHp": 2, "speedMult": 1.06, "zeroChance": 0.15 },
+    { "id": 3, "name": "Ур. 3: Рынок", "targetScore": 680, "baseHp": 2, "speedMult": 1.18, "zeroChance": 0.18 },
+    { "id": 4, "name": "Ур. 4: Храм", "targetScore": 980, "baseHp": 3, "speedMult": 1.3, "zeroChance": 0.2 },
+    { "id": 5, "name": "Ур. 5: Цитадель", "targetScore": 1350, "baseHp": 4, "speedMult": 1.42, "zeroChance": 0.22 }
   ],
   "difficulties": [
-    {
-      "id": 0,
-      "title": "I. НЕОН",
-      "color": "#2ea87e",
-      "hpMult": 1,
-      "speedMult": 1,
-      "scoreMult": 1,
-      "reqMult": 1
-    },
-    {
-      "id": 1,
-      "title": "II. КОШМАР",
-      "color": "#d97724",
-      "hpMult": 2.6,
-      "speedMult": 1.22,
-      "scoreMult": 1.45,
-      "reqMult": 1.85
-    },
-    {
-      "id": 2,
-      "title": "III. АБСОЛЮТ",
-      "color": "#c9364f",
-      "hpMult": 5.5,
-      "speedMult": 1.45,
-      "scoreMult": 2,
-      "reqMult": 3.1
-    }
+    { "id": 0, "title": "I. НЕОН", "color": "#2ea87e", "hpMult": 1, "speedMult": 1, "scoreMult": 1, "reqMult": 1 },
+    { "id": 1, "title": "II. КОШМАР", "color": "#d97724", "hpMult": 2.6, "speedMult": 1.22, "scoreMult": 1.45, "reqMult": 1.85 },
+    { "id": 2, "title": "III. АБСОЛЮТ", "color": "#c9364f", "hpMult": 5.5, "speedMult": 1.45, "scoreMult": 2.0, "reqMult": 3.1 }
   ],
   "bots": {
     "runsPerDay": 3,
     "list": [
-      {
-        "id": "bot_1",
-        "name": "CyberHunter",
-        "minScore": 450,
-        "maxScore": 1100
-      }
+      { "id": "bot_1", "name": "CyberHunter", "minScore": 450, "maxScore": 1100 }
     ]
   },
   "upgrades": {
-    "dmg": {
-      "name": "Мощность выстрела",
-      "baseCost": 700,
-      "stepCost": 850,
-      "maxLvl": 10
-    },
-    "reload": {
-      "name": "Перезарядка",
-      "baseCost": 600,
-      "stepCost": 750,
-      "maxLvl": 10
-    },
-    "fire": {
-      "name": "Скорострельность",
-      "baseCost": 750,
-      "stepCost": 900,
-      "maxLvl": 10
-    }
+    "dmg": { "name": "Мощность выстрела", "baseCost": 700, "stepCost": 850, "maxLvl": 10 },
+    "reload": { "name": "Перезарядка", "baseCost": 600, "stepCost": 750, "maxLvl": 10 },
+    "fire": { "name": "Скорострельность", "baseCost": 750, "stepCost": 900, "maxLvl": 10 }
   },
   "ui": {
     "desktop": {
