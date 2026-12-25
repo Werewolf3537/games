@@ -193,10 +193,13 @@
 
 
   function resize() {
-    W = cvs.width = glCvs.width = innerWidth;
-    H = cvs.height = glCvs.height = innerHeight;
+    W = cvs.width = innerWidth;
+    H = cvs.height = innerHeight;
+    const glScale = Math.min(1.5, window.devicePixelRatio || 1) / (window.devicePixelRatio || 1);
+    glCvs.width = Math.round(W * glScale);
+    glCvs.height = Math.round(H * glScale);
     applyDeviceUI();
-    if (glState) glState.gl.viewport(0, 0, W, H);
+    if (glState) glState.gl.viewport(0, 0, glCvs.width, glCvs.height);
   }
 
   function getCurLvl() {
@@ -1116,7 +1119,7 @@
     if (viewMode === '3d' && glState) {
       glCvs.style.display = 'block';
       const { gl, res, rot, tanFov } = glState;
-      gl.uniform2f(res, W, H); gl.uniform2f(rot, rad(lon), rad(lat));
+      gl.uniform2f(res, glCvs.width, glCvs.height); gl.uniform2f(rot, rad(lon), rad(lat));
       gl.uniform1f(tanFov, Math.tan(rad(FOV / 2)));
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       return;
