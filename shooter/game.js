@@ -198,18 +198,18 @@
   function getCurLvl() {
     if (testMode) return CFG.levels[0];
     if (isSurvival()) {
-      const sf = save.survFactor || 1.0;
-      const wave = Math.floor(survivalElapsed / 18);
-      const ptsBoost = Math.floor(score / 650);
-      const power = (wave + ptsBoost * 0.6) * sf;
-      // Если времени много (>25с) — чуть ускоряем, если <10с — замедляем для поблажки
+      const sf = Math.min(1.5, save.survFactor || 1.0);
+      const wave = Math.floor(survivalElapsed / 15);
+      const dmgLvl = save.upg.dmg || 1;
+      // HP растёт только от времени выживания и масштабируется под прокачку оружия
+      const rawHp = (1 + wave * 0.85) * (1 + (dmgLvl - 1) * 0.25) * sf;
       const timeEase = timeLeft < 10 ? 0.84 : (timeLeft > 28 ? 1.08 : 1.0);
       return {
         id: 'survival', targetScore: 0,
-        baseHp: Math.max(1, Math.round((1 + power * 1.15) * sf)),
-        speedMult: Math.min(1.25, (0.86 + power * 0.016) * timeEase),
-        scoreMult: +(1 + power * 0.25).toFixed(2),
-        zeroChance: timeLeft < 10 ? 0.08 : Math.min(0.18, 0.1 + wave * 0.01)
+        baseHp: Math.max(1, Math.min(120, Math.round(rawHp))),
+        speedMult: Math.min(1.25, (0.86 + wave * 0.02) * timeEase),
+        scoreMult: +Math.min(3.5, 1 + wave * 0.12).toFixed(2),
+        zeroChance: timeLeft < 10 ? 0.08 : Math.min(0.18, 0.1 + wave * 0.008)
       };
     }
     return CFG.levels[(save.selLvl || 1) - 1] || CFG.levels[0];
@@ -736,7 +736,8 @@
           particles.push({ lon: t.lon, lat: t.lat, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, col: '#ff7b00', life: 0.8 });
         }
         const mult = isSurvival() ? (getCurLvl().scoreMult || 1) : 1;
-        const baseGlory = (10 + t.maxHp * 3) * (t.isBoss ? 2 : 1);
+        const effHp = Math.min(25, t.maxHp);
+        const baseGlory = (10 + effHp * 2.5) * (t.isBoss ? 1.8 : 1);
         const pts = Math.max(12, Math.round(baseGlory * mult * (berserkTimer > 0 ? 1.5 : 1)));
         score += pts;
         if (t.isBoss) killBoss++;
@@ -959,9 +960,10 @@
     else if (t.type === 'normal') killNormal++;
 
     const lvlFlat = isSurvival() ? 0 : (((save.selLvl || 1) - 1) * 4);
+    const effHp = Math.min(25, t.maxHp);
     const basePts = t.type === 'clock'
-      ? ((12 + t.maxHp * 4) * (t.isBoss ? 2 : 1))
-      : ((8 + t.maxHp * 2.5 + lvlFlat) * (t.isBoss ? 2.2 : 1));
+      ? ((12 + effHp * 3) * (t.isBoss ? 1.8 : 1))
+      : ((8 + effHp * 2 + lvlFlat) * (t.isBoss ? 2 : 1));
     const bonusMult = 1 + (combo - 1) * 0.1 + (rageMode ? 0.25 : 0) + (berserkTimer > 0 ? 0.5 : 0);
     const pts = Math.max(5, Math.round(basePts * bonusMult * mult));
     score += pts; combo = Math.min(6, combo + 1);
@@ -1208,14 +1210,18 @@
             ctx.fillText('ТАП!!!', pr.x, pr.y - sz * 0.68);
           } else if (t.isBoss && t.scale > 0.4) {
             ctx.shadowBlur = 0; ctx.font = '900 12px system-ui, sans-serif'; ctx.textAlign = 'center';
+            ctx.lineWidth = 3; ctx.strokeStyle = '#070212';
+            const bossTxt = t.type === 'clock' ? `★ +${t.timeBonus}с БОСС ★` : '★ БОСС ★';
+            ctx.strokeText(bossTxt, pr.x, pr.y - sz * 0.7);
             ctx.fillStyle = '#ffbe0b';
-            ctx.fillText(t.type === 'clock' ? `★ +${t.timeBonus}с БОСС ★` : '★ БОСС ★', pr.x, pr.y - sz * 0.64);
+            ctx.fillText(bossTxt, pr.x, pr.y - sz * 0.7);
           } else if (t.type === 'clock' && t.scale > 0.5 && t.timeBonus) {
-            ctx.shadowBlur = 0; ctx.font = '900 11px system-ui, sans-serif'; ctx.textAlign = 'center';
+            ctx.shadowBlur = 0; ctx.font = '900 12px system-ui, sans-serif'; ctx.textAlign = 'center';
+            ctx.lineWidth = 3; ctx.strokeStyle = '#070212';
+            ctx.strokeText(`+${t.timeBonus}с`, pr.x, pr.y - sz * 0.68);
             ctx.fillStyle = '#ffbe0b';
-            ctx.fillText(`+${t.timeBonus}с`, pr.x, pr.y - sz * 0.56);
+            ctx.fillText(`+${t.timeBonus}с`, pr.x, pr.y - sz * 0.68);
           }
-
 
           // Полоска здоровья для бронированных целей (HP > 1)
           if (t.maxHp > 1 && t.scale > 0.5) {
