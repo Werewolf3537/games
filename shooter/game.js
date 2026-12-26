@@ -204,7 +204,7 @@
   }
 
   function getPlayerDmg() {
-    return 10 * Math.pow(1.12, (save.upg.dmg || 1) - 1);
+    return 10 * Math.pow(1.155, (save.upg.dmg || 1) - 1);
   }
 
   function getCurLvl() {
@@ -212,8 +212,8 @@
     const lvlNum = getLvlNum();
     const hpAdapt = save.hpAdapt || 1.0;
     const spdAdapt = save.spdAdapt || 1.0;
-    // Базовый урон = 10; HP врага растёт на +15% за уровень, скорость на +3.5%
-    const lvlHp = 10 * Math.pow(1.15, lvlNum - 1) * hpAdapt;
+    // Базовый урон = 10; HP врага растёт на +13.5% за уровень, скорость на +3.5% (потолок 1.45)
+    const lvlHp = 10 * Math.pow(1.135, lvlNum - 1) * hpAdapt;
     const lvlSpd = 0.78 * Math.pow(1.035, lvlNum - 1) * spdAdapt;
     return {
       id: lvlNum,
