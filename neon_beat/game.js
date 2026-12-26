@@ -6,7 +6,7 @@
   const SHAPES = ['triangle', 'circle', 'diamond', 'hex', 'rect', 'square'];
 
   let W = 0, H = 0, playing = false, score = 0, combo = 1, rings = [], lvl = 1, hitsInLvl = 0, feverT = 0;
-  let tLast = 0, spawnCd = 0, msg = '', msgCol = '#38bdf8', msgT = 0, skill = 1.0, streak = 0;
+  let tLast = 0, spawnCd = 0, msg = '', msgCol = '#38bdf8', msgT = 0, hintT = 0, skill = 1.0, streak = 0;
   let cx = 0, cy = 0, tx = 0, ty = 0, pulseT = 0, aimShape = 0, shapeTimer = 0, shapeLocked = false;
 
 
@@ -181,7 +181,7 @@
   function start() {
     lockSheet();
     score = 0; combo = 1; lvl = 1; hitsInLvl = 0; feverT = 0; rings = [];
-    BeatFX.fx = []; BeatFX.waves = []; spawnCd = 0.35; skill = 1.0; streak = 0; msgT = 0;
+    BeatFX.fx = []; BeatFX.waves = []; spawnCd = 0.35; skill = 1.0; streak = 0; msgT = 0; hintT = 4.5;
     pulseT = 0; aimShape = 0; shapeTimer = 0; shapeLocked = false;
     const b = getPlayBounds();
     cx = W / 2; cy = (b.minY + b.maxY) / 2; pickTargetPos(); playing = true;
@@ -487,7 +487,9 @@
 
     BeatFX.drawParticles(ctx, dt);
     if (msgT > 0) msgT -= dt;
-    BeatFX.drawStaticText(ctx, W, H, msgT > 0 ? msg : '', msgCol);
+    if (hintT > 0) hintT -= dt;
+    const hintTxt = hintT > 0 ? 'Тапай, когда ореол кольца совпадёт с белым прицелом' : '';
+    BeatFX.drawStaticText(ctx, W, H, msgT > 0 ? msg : '', msgCol, hintTxt);
   }
   requestAnimationFrame(loop);
 })();

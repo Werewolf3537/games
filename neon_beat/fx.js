@@ -146,9 +146,14 @@ window.BeatFX = {
     }
   },
 
-  drawStaticText(ctx, W, H, msg, msgCol) {
+  drawStaticText(ctx, W, H, msg, msgCol, hint) {
+    if (hint) {
+      ctx.save(); ctx.fillStyle = 'rgba(148, 163, 184, 0.92)';
+      ctx.font = '600 13px system-ui, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(hint, W / 2, H * 0.24); ctx.restore();
+    }
     if (!msg) return;
     ctx.fillStyle = msgCol; ctx.font = '800 20px system-ui, sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText(msg, W / 2, 102);
+    ctx.fillText(msg, W / 2, W <= 768 ? 118 : 88);
   }
 };
