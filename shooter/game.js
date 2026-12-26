@@ -205,7 +205,7 @@
 
   function getPlayerDmg() {
     const dLvl = save.upg.dmg || 1;
-    return 10 * Math.pow(dLvl, 1.33);
+    return 10 * Math.pow(dLvl, 1.38);
   }
 
   function getCurLvl() {
