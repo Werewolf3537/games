@@ -216,7 +216,7 @@
     // Пилообразная кривая: базовый рост HP + пик сложности (+32%) на каждом 5-м уровне
     const waveSpike = (lvlNum > 1 && lvlNum % 5 === 0) ? 1.32 : 1.0;
     const lvlHp = (10 + Math.pow(lvlNum - 1, 1.34) * 5.2) * waveSpike * hpAdapt;
-    const lvlSpd = 0.78 * Math.pow(1.016, lvlNum - 1) * spdAdapt;
+    const lvlSpd = 0.78 * Math.pow(1.008, lvlNum - 1) * spdAdapt;
     return {
       id: lvlNum,
       baseHp: Math.max(10, Math.round(lvlHp)),
@@ -243,7 +243,7 @@
     if (tutMode) { $('goal-wrap').innerHTML = 'Режим: <b>🎓 Обучение</b>'; return; }
     if (testMode) { $('goal-wrap').innerHTML = 'Режим: <b>🎯 Тест управления</b>'; return; }
     const lvlNum = getLvlNum();
-    $('goal-wrap').innerHTML = `Ур. <b>${lvlNum}</b> · Цель: <b id="goal-score">${getGoalScore()}</b>`;
+    $('goal-wrap').innerHTML = `Ур. <b>${lvlNum}</b> · До Ярости: <b id="goal-score">${getGoalScore()}</b>`;
   }
   function updateBerserkUI() {
     const active = berserkTimer > 0;
@@ -310,7 +310,6 @@
       b.innerHTML = `${locked ? '🔒 ' : ''}Уровень ${id}`;
       b.disabled = locked;
       b.classList.toggle('active', id === getLvlNum());
-      if (id >= 6 && !locked) b.classList.add('bonus-lvl');
       b.onclick = () => { save.selLvl = id; saveState(); renderMenu(); };
       lGrid.appendChild(b);
     }
@@ -321,7 +320,8 @@
     const uList = $('upg-list'); uList.innerHTML = '';
     Object.entries(CFG.upgrades).forEach(([key, u]) => {
       const cur = save.upg[key] || 1;
-      const cost = Math.round(u.baseCost * 1.35 + u.stepCost * 1.15 * (cur - 1) * (1 + (cur - 1) * 0.14));
+      const multPrice = key === 'fire' ? 3.0 : 1.5;
+      const cost = Math.round((u.baseCost * 1.35 + u.stepCost * 1.15 * (cur - 1) * (1 + (cur - 1) * 0.14)) * multPrice);
       const row = document.createElement('div'); row.className = 'upg-item';
       row.innerHTML = `<span>${u.name} (Ур. ${cur})</span>`;
       const btn = document.createElement('button');
@@ -1090,7 +1090,7 @@
       save.failStreak = 0;
       save.winStreak = (save.winStreak || 0) + 1;
       save.hpAdapt = Math.min(1.8, +((save.hpAdapt || 1.0) * 1.03).toFixed(3));
-      save.spdAdapt = Math.min(1.3, +((save.spdAdapt || 1.0) * 1.02).toFixed(3));
+      save.spdAdapt = Math.min(1.3, +((save.spdAdapt || 1.0) * 1.01).toFixed(3));
       if (lvlNum >= (save.unlockedLvl || 1)) {
         const nextStep = 150 + lvlNum * 145;
         // Цель опирается на фактический заработок игрока (72% от результата), но не превышает 1.35x от расчётной нормы уровня
@@ -1499,9 +1499,9 @@
         if (t.jukeCd && t.jukeCd < 50) {
           t.jukeCd -= dt;
           if (t.jukeCd <= 0) {
-            t.vLon = -t.vLon * (0.95 + Math.random() * 0.25);
-            t.vLat = (Math.random() - 0.5) * 26;
-            t.jukeCd = 2.2 + Math.random() * 1.4;
+            t.vLon = -t.vLon;
+            t.vLat = -t.vLat;
+            t.jukeCd = 2.6 + Math.random() * 1.4;
           }
         }
         if (t.isBoss && t.abilityCd > 0) {
