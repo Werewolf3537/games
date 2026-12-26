@@ -9,7 +9,15 @@
   let cx = 0, cy = 0, tx = 0, ty = 0;
 
   const wa = window.WebApp;
-  if (wa) { wa.ready?.(); wa.expand?.(); wa.disableVerticalSwipes?.(); }
+  function lockSheet() {
+    if (wa) {
+      wa.ready?.(); wa.expand?.();
+      wa.disableVerticalSwipes?.(); wa.enableClosingConfirmation?.();
+    }
+    const trap = document.getElementById('ios-scroll-trap');
+    if (trap && trap.scrollTop < 1) trap.scrollTop = 2;
+  }
+  lockSheet();
   const u = wa?.initDataUnsafe?.user || {};
   let save = Object.assign({
     uid: u.id ? 'max_' + u.id : 'nb_' + Math.random().toString(36).slice(2, 9),
@@ -22,10 +30,20 @@
   saveState();
   let onlineTop = [];
 
+  function getPlayBounds() {
+    const mob = W <= 768;
+    const minX = mob ? W * 0.15 : W * 0.24;
+    const maxX = W - minX;
+    // Смартфон: 25%..60% от низа (40%..75% сверху); ПК: 35%..72% сверху
+    const minY = mob ? H * 0.40 : H * 0.35;
+    const maxY = mob ? H * 0.75 : H * 0.72;
+    return { minX, maxX, minY, maxY };
+  }
+
   function pickTargetPos() {
-    const padX = Math.max(85, W * 0.22), padY = Math.max(125, H * 0.22);
-    tx = padX + Math.random() * Math.max(10, W - padX * 2);
-    ty = padY + Math.random() * Math.max(10, H - padY * 2);
+    const b = getPlayBounds();
+    tx = b.minX + Math.random() * Math.max(10, b.maxX - b.minX);
+    ty = b.minY + Math.random() * Math.max(10, b.maxY - b.minY);
   }
 
   function resize() {
@@ -33,35 +51,46 @@
     W = innerWidth; H = innerHeight;
     cvs.width = Math.round(W * dpr); cvs.height = Math.round(H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (!cx) { cx = W / 2; cy = H / 2; pickTargetPos(); }
+    const b = getPlayBounds();
+    if (!cx) { cx = W / 2; cy = (b.minY + b.maxY) / 2; pickTargetPos(); }
     BeatFX.initSpace(W, H);
   }
   window.addEventListener('resize', resize); resize();
 
   function adapt(good, perf) {
-    if (good) { streak = Math.max(1, streak + 1); skill = Math.min(1.55, skill + (perf ? 0.03 : 0.015)); }
-    else { streak = Math.min(-1, streak - 1); skill = Math.max(0.75, skill - 0.12); }
+    if (good) {
+      streak = Math.max(1, streak + 1);
+      skill = Math.min(1.28, skill + (perf ? 0.012 : 0.006));
+    } else {
+      streak = Math.min(-1, streak - 1);
+      const drop = streak <= -2 ? 0.09 : 0.05;
+      skill = Math.max(0.72, skill - drop);
+    }
   }
 
   function showMsg(txt, col = '#38bdf8') { msg = txt; msgCol = col; msgT = 0.65; }
 
   function spawnRing() {
-    const startR = Math.max(W, H) * 0.52;
-    const baseSpd = (130 + (lvl - 1) * 9) * skill * (feverT > 0 ? 1.12 : 1);
-    const dblChance = Math.min(0.45, Math.max(0, (lvl - 1) * 0.06 + (skill - 1) * 0.25));
+    const startR = Math.max(W, H) * 0.46;
+    const lvlSpd = 65 * Math.pow(1.03, lvl - 1);
+    const baseSpd = lvlSpd * skill * (feverT > 0 ? 1.08 : 1);
+    const dblChance = Math.min(0.42, Math.max(0, (lvl - 1) * 0.045 + (skill - 1) * 0.2));
     const roll = Math.random();
-    if (feverT <= 0 && lvl >= 3 && roll < 0.14) {
-      rings.push({ r: startR, spd: baseSpd * 0.92, col: '#ef4444', hits: 1, trap: true });
-    } else if (roll < 0.14 + dblChance) {
-      rings.push({ r: startR, spd: baseSpd * 0.86, col: '#f59e0b', hits: 2, trap: false });
-    } else if (lvl >= 2 && roll < 0.34 + dblChance) {
-      rings.push({ r: startR, spd: baseSpd * 1.18, col: '#ec4899', hits: 1, fast: true });
+    if (feverT <= 0 && lvl >= 3 && roll < 0.13) {
+      rings.push({ r: startR, spd: baseSpd * 0.94, col: '#ef4444', hits: 1, trap: true });
+    } else if (roll < 0.13 + dblChance) {
+      rings.push({ r: startR, spd: baseSpd * 0.88, col: '#f59e0b', hits: 2, trap: false });
+    } else if (lvl >= 2 && roll < 0.30 + dblChance) {
+      rings.push({ r: startR, spd: baseSpd * 1.15, col: '#ec4899', hits: 1, fast: true });
     } else {
       rings.push({ r: startR, spd: baseSpd, col: cols[Math.floor(Math.random() * cols.length)], hits: 1 });
     }
   }
 
-  function getHitWin() { return Math.max(46, 66 - lvl * 1.2); }
+  function getHitWin() {
+    const base = 132 * Math.pow(0.95, lvl - 1);
+    return Math.max(44, Math.round(base / Math.sqrt(skill)));
+  }
 
   function hexRgba(hex, a) {
     const n = parseInt(hex.slice(1), 16);
@@ -95,9 +124,11 @@
   }
 
   function start() {
+    lockSheet();
     score = 0; combo = 1; lvl = 1; hitsInLvl = 0; feverT = 0; rings = [];
-    BeatFX.fx = []; BeatFX.waves = []; spawnCd = 0.3; skill = 1.0; streak = 0; msgT = 0;
-    cx = W / 2; cy = H / 2; pickTargetPos(); playing = true;
+    BeatFX.fx = []; BeatFX.waves = []; spawnCd = 0.35; skill = 1.0; streak = 0; msgT = 0;
+    const b = getPlayBounds();
+    cx = W / 2; cy = (b.minY + b.maxY) / 2; pickTargetPos(); playing = true;
     document.getElementById('modal').classList.add('hidden');
     updateHud(); BeatFX.beep(440, 0.1);
   }
@@ -253,7 +284,22 @@
     renderChartAndLb();
   }
 
-  cvs.addEventListener('pointerdown', e => { e.preventDefault(); tap(); });
+  let touchStartY = 0;
+  document.addEventListener('touchstart', e => {
+    touchStartY = e.touches[0]?.clientY || 0;
+    lockSheet();
+  }, { passive: true });
+  document.addEventListener('touchmove', e => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+    const card = e.target.closest('.card');
+    if (!card) { e.preventDefault(); return; }
+    const dy = (e.touches[0]?.clientY || 0) - touchStartY;
+    const atTop = card.scrollTop <= 0 && dy > 0;
+    const atBottom = card.scrollTop + card.clientHeight >= card.scrollHeight - 1 && dy < 0;
+    if (atTop || atBottom) e.preventDefault();
+  }, { passive: false });
+  cvs.addEventListener('touchstart', e => { e.preventDefault(); lockSheet(); }, { passive: false });
+  cvs.addEventListener('pointerdown', e => { e.preventDefault(); lockSheet(); tap(); });
   document.getElementById('btn-play').onclick = start;
   document.getElementById('btn-back').onclick = finishRun;
   document.getElementById('btn-portal').onclick = () => { location.href = '../index.html'; };
