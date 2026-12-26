@@ -20,16 +20,31 @@
     if (trap && trap.scrollTop < 1) trap.scrollTop = 2;
   }
   lockSheet();
-  const u = wa?.initDataUnsafe?.user || {};
   let save = Object.assign({
-    uid: u.id ? 'max_' + u.id : 'nb_' + Math.random().toString(36).slice(2, 9),
-    name: (u.username ? '@' + u.username : (u.first_name || 'Игрок')).slice(0, 14),
+    uid: 'nb_' + Math.random().toString(36).slice(2, 9),
+    name: 'Игрок_' + Math.floor(100 + Math.random() * 899),
     best: 0, bestLvl: 1, lastResetEpoch: 0
   }, JSON.parse(localStorage.getItem('nb_save') || 'null') || {});
-
-  if (u.id) save.uid = 'max_' + u.id;
-  if (u.username || u.first_name) save.name = (u.username ? '@' + u.username : u.first_name).slice(0, 14);
   const saveState = () => localStorage.setItem('nb_save', JSON.stringify(save));
+
+  function applyMaxUser() {
+    const u = window.WebApp?.initDataUnsafe?.user || window.parent?.WebApp?.initDataUnsafe?.user;
+    if (!u) return false;
+    let upd = false;
+    if (u.id && save.uid !== 'max_' + u.id) { save.uid = 'max_' + u.id; upd = true; }
+    const raw = u.username ? ('@' + String(u.username).replace(/^@/, '')) : (u.first_name || '');
+    const mName = raw.trim().slice(0, 14);
+    if (mName && !localStorage.getItem('nb_name_custom') && save.name !== mName) {
+      save.name = mName; upd = true;
+    }
+    if (upd) {
+      saveState();
+      const inp = document.getElementById('in-name');
+      if (inp) inp.value = save.name;
+    }
+    return upd;
+  }
+  applyMaxUser();
   saveState();
   let onlineTop = [];
 
@@ -379,7 +394,8 @@
   document.getElementById('fb-send').onclick = async () => {
     const text = document.getElementById('fb-text').value.trim();
     if (!text) return;
-    const contact = document.getElementById('fb-contact').value.trim() || (u.username ? '@' + u.username : '');
+    const uMax = window.WebApp?.initDataUnsafe?.user || {};
+    const contact = document.getElementById('fb-contact').value.trim() || (uMax.username ? '@' + uMax.username : '');
     const btn = document.getElementById('fb-send');
     btn.disabled = true; btn.textContent = 'Отправка...';
     try {
@@ -394,8 +410,26 @@
     finally { btn.disabled = false; btn.textContent = 'Отправить'; }
   };
 
+  const nameInp = document.getElementById('in-name');
+  if (nameInp) {
+    nameInp.value = save.name;
+    nameInp.onchange = () => {
+      const v = nameInp.value.trim().slice(0, 14);
+      if (!v) { nameInp.value = save.name; return; }
+      save.name = v;
+      localStorage.setItem('nb_name_custom', '1');
+      saveState();
+      renderChartAndLb();
+      syncLb(0);
+    };
+  }
   renderChartAndLb();
   syncLb(0);
+  let mxPoll = 0;
+  const mxTmr = setInterval(() => {
+    if (applyMaxUser()) { renderChartAndLb(); syncLb(0); clearInterval(mxTmr); }
+    else if (++mxPoll >= 16) clearInterval(mxTmr);
+  }, 250);
 
 
   function loop(now) {
