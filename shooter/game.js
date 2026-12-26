@@ -430,8 +430,29 @@
     if ($('btn-open-ctrl')) $('btn-open-ctrl').onclick = () => $('ctrl-modal').classList.remove('hidden');
     if ($('btn-close-ctrl')) $('btn-close-ctrl').onclick = () => $('ctrl-modal').classList.add('hidden');
     if ($('btn-reset-progress')) {
+      let resetConfirmTimer = null;
       $('btn-reset-progress').onclick = () => {
-        if (!confirm('Сбросить все очки, уровни и улучшения в 0 и начать сначала?')) return;
+        const btn = $('btn-reset-progress');
+        if (!btn.dataset.armed) {
+          btn.dataset.armed = '1';
+          btn.textContent = '⚠️ ТОЧНО СБРОСИТЬ? НАЖМИТЕ ЕЩЁ РАЗ';
+          btn.style.background = '#ff2a55';
+          btn.style.color = '#fff';
+          clearTimeout(resetConfirmTimer);
+          resetConfirmTimer = setTimeout(() => {
+            delete btn.dataset.armed;
+            btn.textContent = '🗑 Сбросить весь прогресс в 0';
+            btn.style.background = 'rgba(255,42,85,0.16)';
+            btn.style.color = '#ff6b8b';
+          }, 3500);
+          return;
+        }
+        clearTimeout(resetConfirmTimer);
+        delete btn.dataset.armed;
+        btn.textContent = '🗑 Сбросить весь прогресс в 0';
+        btn.style.background = 'rgba(255,42,85,0.16)';
+        btn.style.color = '#ff6b8b';
+
         save.totalXp = 0;
         save.wallet = 0;
         save.unlockedLvl = 1;
@@ -446,6 +467,7 @@
         save.tutorialDone = false;
         save.upg = { dmg: 1, reload: 1, fire: 1 };
         saveState();
+        onlineTop = onlineTop.map(p => p.id === save.uid ? Object.assign({}, p, { xp: 0, surv: 0 }) : p);
         if (CFG.leaderboardUrl) {
           fetch(CFG.leaderboardUrl, {
             method: 'POST',
@@ -786,7 +808,7 @@
         ammo = Math.min(CFG.maxAmmo, ammo + 3);
         reloading = false;
         renderAmmo();
-        timeLeft = Math.min(180, timeLeft + 2);
+        timeLeft += 4;
         updateHUD();
         addBerserkCharge(19);
         for (let k = 0; k < 22; k++) {
@@ -801,7 +823,7 @@
         if (t.isBoss) killBoss++;
         else if (rageMode) killAngry++;
         else killNormal++;
-        popups.push({ lon: t.lon, lat: t.lat, text: `ДОБИВАНИЕ +${pts} (+3 ПАТР · +2с)!`, col: '#ff9e00', life: 1.3 });
+        popups.push({ lon: t.lon, lat: t.lat, text: `ДОБИВАНИЕ +${pts} (+3 ПАТР · +4с)!`, col: '#ff9e00', life: 1.3 });
         targets.splice(i, 1);
         updateHUD();
         if (!tutMode && !testMode && !rageMode && score >= getGoalScore()) triggerRage(true);
@@ -1089,14 +1111,14 @@
     if (t.isBoss) bossBonusScore += pts;
     if (!tutMode && !testMode && !rageMode && score >= getGoalScore()) triggerRage(true);
 
-    // Бонус времени за часы и уникальных монстров (подобран так, чтобы катка длилась не более ~200 сек)
+    // Бонус времени за часы и уникальных монстров (без потолка по времени)
     let addSec = t.timeBonus || 0;
     if (!addSec && t.type === 'normal') {
-      if (t.isTwin) addSec = 4 + Math.floor(Math.random() * 2); // +4..5 сек за Двухголового
-      else if (t.shieldUsed && t.maxShield > 0) addSec = 2 + Math.floor(Math.random() * 2); // +2..3 сек за Щитоносца
+      if (t.isTwin) addSec = 5 + Math.floor(Math.random() * 3); // +5..7 сек за Двухголового
+      else if (t.shieldUsed && t.maxShield > 0) addSec = 4 + Math.floor(Math.random() * 2); // +4..5 сек за Щитоносца
     }
     if (addSec > 0) {
-      timeLeft = Math.min(180, timeLeft + addSec);
+      timeLeft += addSec;
     }
 
     if (t.type === 'clock') {
@@ -1503,8 +1525,8 @@
         if (timeLeft <= 0) { finishRound(); return; }
         updateHUD();
 
-        // Одни часы на арене (с 6 ур., макс. 5 за катку): проверка шанса 1/5 каждые 5 сек после старта или убийства часов
-        if (hasBonusFeatures() && clocksSpawned < 5 && !targets.some(x => x.type === 'clock')) {
+        // Часы на арене (с 6 ур., без лимита на катку): проверка шанса 1/5 каждые 5 сек после старта или убийства часов
+        if (hasBonusFeatures() && !targets.some(x => x.type === 'clock')) {
           clockCheckTimer -= dt;
           if (clockCheckTimer <= 0) {
             if (Math.random() < 0.2) {
