@@ -204,7 +204,8 @@
   }
 
   function getPlayerDmg() {
-    return 10 * Math.pow(1.155, (save.upg.dmg || 1) - 1);
+    const dLvl = save.upg.dmg || 1;
+    return 10 * Math.pow(dLvl, 1.28);
   }
 
   function getCurLvl() {
@@ -212,13 +213,14 @@
     const lvlNum = getLvlNum();
     const hpAdapt = save.hpAdapt || 1.0;
     const spdAdapt = save.spdAdapt || 1.0;
-    // Базовый урон = 10; HP врага растёт на +13.5% за уровень, скорость на +3.5% (потолок 1.45)
-    const lvlHp = 10 * Math.pow(1.135, lvlNum - 1) * hpAdapt;
-    const lvlSpd = 0.78 * Math.pow(1.035, lvlNum - 1) * spdAdapt;
+    // Пилообразная кривая: базовый рост HP + пик сложности (+32%) на каждом 5-м уровне
+    const waveSpike = (lvlNum > 1 && lvlNum % 5 === 0) ? 1.32 : 1.0;
+    const lvlHp = (10 + Math.pow(lvlNum - 1, 1.34) * 5.2) * waveSpike * hpAdapt;
+    const lvlSpd = 0.78 * Math.pow(1.016, lvlNum - 1) * spdAdapt;
     return {
       id: lvlNum,
       baseHp: Math.max(10, Math.round(lvlHp)),
-      speedMult: Math.max(0.55, Math.min(1.45, +lvlSpd.toFixed(3))),
+      speedMult: Math.max(0.55, Math.min(1.65, +lvlSpd.toFixed(3))),
       scoreMult: +(1 + (lvlNum - 1) * 0.1).toFixed(2),
       zeroChance: Math.min(0.22, 0.11 + (lvlNum - 1) * 0.007)
     };
@@ -319,7 +321,7 @@
     const uList = $('upg-list'); uList.innerHTML = '';
     Object.entries(CFG.upgrades).forEach(([key, u]) => {
       const cur = save.upg[key] || 1;
-      const cost = Math.round(u.baseCost * 0.75 + u.stepCost * 0.7 * (cur - 1) * (1 + (cur - 1) * 0.22));
+      const cost = Math.round(u.baseCost * 0.75 + u.stepCost * 0.65 * (cur - 1) * (1 + (cur - 1) * 0.12));
       const row = document.createElement('div'); row.className = 'upg-item';
       row.innerHTML = `<span>${u.name} (Ур. ${cur})</span>`;
       const btn = document.createElement('button');
