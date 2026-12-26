@@ -8,7 +8,7 @@
   let ammo = CFG.maxAmmo, reloading = false, reloadStart = 0, playing = false;
   let viewMode = localStorage.getItem('view_mode') || '3d';
   let lockTarget = null, lockTime = 0, lastFrame = 0, spawnTimer = 0;
-  let shake = 0, emptyBeepCd = 0, hitFlashTimer = 0, clocksSpawned = 0, bossBonusScore = 0;
+  let shake = 0, emptyBeepCd = 0, hitFlashTimer = 0, clocksSpawned = 0, clockCheckTimer = 0, bossBonusScore = 0;
   let shotsCount = 0, killNormal = 0, killAngry = 0, killBoss = 0;
   let rageMode = false, rageBannerTimer = 0, rageShakeTimer = 0, testMode = false;
   let berserkCharge = 0, berserkTimer = 0;
@@ -769,7 +769,7 @@
     lockMaxSheet();
     reloadAssets(true);
     score = 0; combo = 1; timeLeft = testMode ? 99 : CFG.roundTime; ammo = CFG.maxAmmo; reloading = false;
-    clocksSpawned = 0; hitFlashTimer = 0; bossBonusScore = 0;
+    clocksSpawned = 0; clockCheckTimer = 5.0; hitFlashTimer = 0; bossBonusScore = 0;
     shotsCount = 0; killNormal = 0; killAngry = 0; killBoss = 0;
     rageMode = false; rageBannerTimer = 0;
     berserkCharge = 0; berserkTimer = 0; updateBerserkUI();
@@ -824,14 +824,11 @@
     let type = 'normal', isBoss = false, timeBonus = 0, clockHp = 1;
 
     const lvlNum = getLvlNum();
-    const inBerserk = forceHeavy || berserkTimer > 0;
-    // Часы с 6-го уровня: не более 5 за катку, шанс 1/3 (рандомно обычные или босс-часы)
-    const bonusOn = hasBonusFeatures();
-    const clockChance = (bonusOn && clocksSpawned < 5) ? (1 / 3) : 0;
+    const inBerserk = (forceHeavy === true) || berserkTimer > 0;
     const canSpawnBoss = !tutMode && !testMode && lvlNum >= 4;
     const bossChance = canSpawnBoss ? (lvlNum >= 6 ? (1 / 26) : (1 / 38)) : 0;
 
-    if (!inBerserk && clockChance > 0 && r < clockChance) {
+    if (forceHeavy === 'clock') {
       type = 'clock';
       clocksSpawned++;
       if (Math.random() < 0.3) {
@@ -843,7 +840,7 @@
         clockHp = Math.max(10, Math.round(getPlayerDmg() * (tier * 0.85)));
         timeBonus = 2 + tier * 2; // +4, +6 или +8 сек
       }
-    } else if (!inBerserk && r < clockChance + lvl.zeroChance) {
+    } else if (!inBerserk && r < lvl.zeroChance) {
       type = 'zero';
     } else if (bossChance > 0 && Math.random() < bossChance) {
       isBoss = true;
@@ -1044,6 +1041,7 @@
     }
 
     if (t.type === 'clock') {
+      clockCheckTimer = 5.0;
       GameSFX.bonus();
       const label = t.isBoss ? `ЧАСЫ-БОСС +${pts} (+${addSec}с)!` : `+${pts} (+${addSec}с)`;
       popups.push({ lon: t.lon, lat: t.lat, text: label, col: '#ffbe0b', life: 1.2 });
@@ -1444,6 +1442,19 @@
         timeLeft -= dt;
         if (timeLeft <= 0) { finishRound(); return; }
         updateHUD();
+
+        // Одни часы на арене (с 6 ур., макс. 5 за катку): проверка шанса 1/5 каждые 5 сек после старта или убийства часов
+        if (hasBonusFeatures() && clocksSpawned < 5 && !targets.some(x => x.type === 'clock')) {
+          clockCheckTimer -= dt;
+          if (clockCheckTimer <= 0) {
+            if (Math.random() < 0.2) {
+              spawnTarget(-1, 1, 'clock');
+            } else {
+              clockCheckTimer = 5.0;
+            }
+          }
+        }
+
         spawnTimer -= dt;
         const skill = save.skillFactor || 1.0;
         const baseMax = viewMode === '3d' ? 12 : 9;
