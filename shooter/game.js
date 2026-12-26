@@ -8,7 +8,7 @@
   let ammo = CFG.maxAmmo, reloading = false, reloadStart = 0, playing = false;
   let viewMode = localStorage.getItem('view_mode') || '3d';
   let lockTarget = null, lockTime = 0, lastFrame = 0, spawnTimer = 0;
-  let shake = 0, emptyBeepCd = 0, hitFlashTimer = 0, survivalElapsed = 0, bossBonusScore = 0;
+  let shake = 0, emptyBeepCd = 0, hitFlashTimer = 0, clocksSpawned = 0, bossBonusScore = 0;
   let shotsCount = 0, killNormal = 0, killAngry = 0, killBoss = 0;
   let rageMode = false, rageBannerTimer = 0, rageShakeTimer = 0, testMode = false;
   let berserkCharge = 0, berserkTimer = 0;
@@ -205,7 +205,7 @@
 
   function getPlayerDmg() {
     const dLvl = save.upg.dmg || 1;
-    return 10 * Math.pow(dLvl, 1.28);
+    return 10 * Math.pow(dLvl, 1.33);
   }
 
   function getCurLvl() {
@@ -233,7 +233,7 @@
   }
   function getGoalScore() {
     const lvlNum = getLvlNum();
-    const stepGoal = 150 + (lvlNum - 1) * 95;
+    const stepGoal = 150 + (lvlNum - 1) * 145;
     if (lvlNum === (save.unlockedLvl || 1)) {
       return Math.max(stepGoal, save.nextGoal || 150);
     }
@@ -321,7 +321,7 @@
     const uList = $('upg-list'); uList.innerHTML = '';
     Object.entries(CFG.upgrades).forEach(([key, u]) => {
       const cur = save.upg[key] || 1;
-      const cost = Math.round(u.baseCost * 0.75 + u.stepCost * 0.65 * (cur - 1) * (1 + (cur - 1) * 0.12));
+      const cost = Math.round(u.baseCost * 1.35 + u.stepCost * 1.15 * (cur - 1) * (1 + (cur - 1) * 0.14));
       const row = document.createElement('div'); row.className = 'upg-item';
       row.innerHTML = `<span>${u.name} (Ур. ${cur})</span>`;
       const btn = document.createElement('button');
@@ -584,10 +584,8 @@
     targets.forEach(t => {
       if (t.type === 'normal' && spriteBank.angryNormals) {
         t.spr = spriteBank.angryNormals[Math.floor(Math.random() * spriteBank.angryNormals.length)];
-        t.maxHp *= 2;
-        t.hp *= 2;
-        t.vLon *= 1.18;
-        t.waveAmp = Math.max(t.waveAmp || 0, 9);
+        t.maxHp = Math.round(t.maxHp * 1.5);
+        t.hp = Math.round(t.hp * 1.5);
       }
     });
     updateGoalUI();
@@ -738,9 +736,9 @@
         ammo = Math.min(CFG.maxAmmo, ammo + 3);
         reloading = false;
         renderAmmo();
-        timeLeft = Math.min(CFG.roundTime + 35, timeLeft + 4);
+        timeLeft = Math.min(180, timeLeft + 2);
         updateHUD();
-        addBerserkCharge(26);
+        addBerserkCharge(19);
         for (let k = 0; k < 22; k++) {
           const ang = (Math.PI * 2 * k) / 22, spd = 90 + Math.random() * 170;
           particles.push({ lon: t.lon, lat: t.lat, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, col: '#ff7b00', life: 0.8 });
@@ -753,7 +751,7 @@
         if (t.isBoss) killBoss++;
         else if (rageMode) killAngry++;
         else killNormal++;
-        popups.push({ lon: t.lon, lat: t.lat, text: `ДОБИВАНИЕ +${pts} (+3 ПАТР · +4с)!`, col: '#ff9e00', life: 1.3 });
+        popups.push({ lon: t.lon, lat: t.lat, text: `ДОБИВАНИЕ +${pts} (+3 ПАТР · +2с)!`, col: '#ff9e00', life: 1.3 });
         targets.splice(i, 1);
         updateHUD();
         if (!tutMode && !testMode && !rageMode && score >= getGoalScore()) triggerRage(true);
@@ -771,7 +769,7 @@
     lockMaxSheet();
     reloadAssets(true);
     score = 0; combo = 1; timeLeft = testMode ? 99 : CFG.roundTime; ammo = CFG.maxAmmo; reloading = false;
-    survivalElapsed = 0; hitFlashTimer = 0; bossBonusScore = 0;
+    clocksSpawned = 0; hitFlashTimer = 0; bossBonusScore = 0;
     shotsCount = 0; killNormal = 0; killAngry = 0; killBoss = 0;
     rageMode = false; rageBannerTimer = 0;
     berserkCharge = 0; berserkTimer = 0; updateBerserkUI();
@@ -827,18 +825,19 @@
 
     const lvlNum = getLvlNum();
     const inBerserk = forceHeavy || berserkTimer > 0;
-    // Часы работают с 6-го уровня; Боссы появляются только начиная с 4-го уровня
+    // Часы с 6-го уровня: не более 5 за катку, шанс 1/3 (рандомно обычные или босс-часы)
     const bonusOn = hasBonusFeatures();
-    const clockChance = bonusOn ? (timeLeft < 10 ? 0.38 : 0.15) : 0;
+    const clockChance = (bonusOn && clocksSpawned < 5) ? (1 / 3) : 0;
     const canSpawnBoss = !tutMode && !testMode && lvlNum >= 4;
     const bossChance = canSpawnBoss ? (lvlNum >= 6 ? (1 / 26) : (1 / 38)) : 0;
 
     if (!inBerserk && clockChance > 0 && r < clockChance) {
       type = 'clock';
-      if (Math.random() < 0.22) {
+      clocksSpawned++;
+      if (Math.random() < 0.3) {
         isBoss = true;
         clockHp = Math.max(20, Math.round(lvl.baseHp * 2.2));
-        timeBonus = 12 + Math.floor(Math.random() * 7); // Часы-Босс: +12..18 сек
+        timeBonus = 8 + Math.floor(Math.random() * 5); // Часы-Босс: +8..12 сек
       } else {
         const tier = 1 + Math.floor(Math.random() * 3);
         clockHp = Math.max(10, Math.round(getPlayerDmg() * (tier * 0.85)));
@@ -879,17 +878,17 @@
       if (lvlNum >= 13) poolKinds.push('summoner');
       bossKind = poolKinds[Math.floor(Math.random() * poolKinds.length)];
       if (bossKind === 'normal_boss') {
-        timeBonus = 4 + Math.floor(Math.random() * 3); // +4..6 сек
+        timeBonus = 3 + Math.floor(Math.random() * 2); // +3..4 сек
       } else if (bossKind === 'teleport') {
-        timeBonus = 6 + Math.floor(Math.random() * 4); // +6..9 сек
+        timeBonus = 4 + Math.floor(Math.random() * 3); // +4..6 сек
       } else if (bossKind === 'bastion') {
         maxShield = Math.max(15, Math.round(maxHp * 0.65));
         shield = maxShield;
         abilityCd = 6.0;
-        timeBonus = 9 + Math.floor(Math.random() * 4); // +9..12 сек
+        timeBonus = 6 + Math.floor(Math.random() * 3); // +6..8 сек
       } else if (bossKind === 'summoner') {
         abilityCd = 4.5;
-        timeBonus = 11 + Math.floor(Math.random() * 5); // +11..15 сек
+        timeBonus = 7 + Math.floor(Math.random() * 3); // +7..9 сек
       }
     }
 
@@ -906,7 +905,7 @@
         type, isBoss, bossKind, shield, maxShield, abilityCd, timeBonus, hits: 0, fading: false, spr: sprHolder, hp: maxHp, maxHp, hitFlash: 0, scale: 0.05, size: baseSz,
         vLon: (Math.random() < 0.5 ? -1 : 1) * (16 + Math.random() * 14) * spd,
         vLat: (Math.random() - 0.5) * 18 * spd,
-        waveAmp, waveFreq, phase, jukeCd, life: isBoss ? 999 : 19.0
+        waveAmp, waveFreq, phase, jukeCd, life: (isBoss || type === 'clock') ? 999 : 19.0
       });
       return;
     }
@@ -926,7 +925,7 @@
       lon: tLon, lat: tLat, type, isBoss, bossKind, shield, maxShield, abilityCd, timeBonus, hits: 0, fading: false, spr: sprHolder, hp: maxHp, maxHp, hitFlash: 0,
       scale: 0.05, size: baseSz,
       vLon: dir * (19 + Math.random() * 9) * spd, vLat: (Math.random() - 0.5) * 9 * spd,
-      waveAmp, waveFreq, phase, jukeCd, life: isBoss ? 999 : 24.0
+      waveAmp, waveFreq, phase, jukeCd, life: (isBoss || type === 'clock') ? 999 : 24.0
     });
   }
 
@@ -995,8 +994,8 @@
         lockTime = 0;
         return;
       }
-      // Скорость набора Берсерка снижена на 25% (+3% за попадание по жирной цели)
-      if (t.type === 'normal') addBerserkCharge(3);
+      // Скорость набора Берсерка снижена ещё на 25% (+2.2% за попадание по жирной цели)
+      if (t.type === 'normal') addBerserkCharge(2.2);
       const hitBonus = t.isBoss ? 2 : 1;
       score += hitBonus;
       updateHUD();
@@ -1029,19 +1028,19 @@
     const bonusMult = (1 + (combo - 1) * 0.1 + (rageMode ? 0.25 : 0)) * (berserkTimer > 0 ? 2 : 1);
     const pts = Math.max(5, Math.round(basePts * bonusMult * mult));
     score += pts; combo = Math.min(6, combo + 1);
-    // Скорость набора Берсерка снижена на 25% (+16% за обычное убийство)
-    if (t.type === 'normal') addBerserkCharge(t.isTwin ? 30 : 16);
+    // Скорость набора Берсерка снижена ещё на 25% (+12% за обычное убийство)
+    if (t.type === 'normal') addBerserkCharge(t.isTwin ? 22 : 12);
     if (t.isBoss) bossBonusScore += pts;
     if (!tutMode && !testMode && !rageMode && score >= getGoalScore()) triggerRage(true);
 
-    // Бонус времени за часы и за всех уникальных монстров (+4..15 сек в зависимости от сложности)
+    // Бонус времени за часы и уникальных монстров (подобран так, чтобы катка длилась не более ~200 сек)
     let addSec = t.timeBonus || 0;
     if (!addSec && t.type === 'normal') {
-      if (t.isTwin) addSec = 6 + Math.floor(Math.random() * 3); // +6..8 сек за Двухголового
-      else if (t.shieldUsed && t.maxShield > 0) addSec = 4 + Math.floor(Math.random() * 2); // +4..5 сек за Щитоносца
+      if (t.isTwin) addSec = 4 + Math.floor(Math.random() * 2); // +4..5 сек за Двухголового
+      else if (t.shieldUsed && t.maxShield > 0) addSec = 2 + Math.floor(Math.random() * 2); // +2..3 сек за Щитоносца
     }
     if (addSec > 0) {
-      timeLeft = Math.min(CFG.roundTime + 35, timeLeft + addSec);
+      timeLeft = Math.min(180, timeLeft + addSec);
     }
 
     if (t.type === 'clock') {
@@ -1095,8 +1094,10 @@
       save.hpAdapt = Math.min(1.8, +((save.hpAdapt || 1.0) * 1.03).toFixed(3));
       save.spdAdapt = Math.min(1.3, +((save.spdAdapt || 1.0) * 1.02).toFixed(3));
       if (lvlNum >= (save.unlockedLvl || 1)) {
-        const nextStep = 150 + lvlNum * 95;
-        save.nextGoal = Math.max(nextStep, Math.min(goal + 200, Math.round(score * 0.72)));
+        const nextStep = 150 + lvlNum * 145;
+        // Цель опирается на фактический заработок игрока (72% от результата), но не превышает 1.35x от расчётной нормы уровня
+        const playerBased = Math.min(Math.round(nextStep * 1.35), Math.round(score * 0.72));
+        save.nextGoal = Math.max(nextStep, playerBased);
       }
       save.unlockedLvl = Math.max(save.unlockedLvl || 1, lvlNum + 1);
       save.selLvl = lvlNum + 1;
@@ -1109,8 +1110,8 @@
         save.hpAdapt = Math.max(0.65, +((save.hpAdapt || 1.0) * 0.95).toFixed(3));
       }
       if (lvlNum === (save.unlockedLvl || 1)) {
-        const minStep = 150 + (lvlNum - 1) * 85;
-        save.nextGoal = Math.max(minStep, Math.round(goal * 0.9));
+        const minStep = 150 + (lvlNum - 1) * 145;
+        save.nextGoal = Math.max(minStep, Math.round(goal * 0.88));
       }
     }
 
@@ -1471,7 +1472,7 @@
           continue;
         }
 
-        if (!t.isBoss && !tutMode) {
+        if (!t.isBoss && t.type !== 'clock' && !tutMode) {
           t.life -= dt;
           if (t.life <= 0) t.fading = true;
         }
