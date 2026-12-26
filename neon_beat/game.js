@@ -3,10 +3,12 @@
   const LB_URL = ['https:/', 'functions.yandexcloud.net', 'd4e8ct9do3ofenu2cg1p'].join('/');
   const BOT = 'se1000009182_1_bot';
   const cols = ['#38bdf8', '#f59e0b', '#ec4899', '#10b981', '#a855f7'];
+  const SHAPES = ['triangle', 'circle', 'diamond', 'hex', 'rect', 'square'];
 
   let W = 0, H = 0, playing = false, score = 0, combo = 1, rings = [], lvl = 1, hitsInLvl = 0, feverT = 0;
   let tLast = 0, spawnCd = 0, msg = '', msgCol = '#38bdf8', msgT = 0, skill = 1.0, streak = 0;
-  let cx = 0, cy = 0, tx = 0, ty = 0;
+  let cx = 0, cy = 0, tx = 0, ty = 0, pulseT = 0, aimShape = 0, shapeTimer = 0, shapeLocked = false;
+
 
   const wa = window.WebApp;
   function lockSheet() {
@@ -22,8 +24,9 @@
   let save = Object.assign({
     uid: u.id ? 'max_' + u.id : 'nb_' + Math.random().toString(36).slice(2, 9),
     name: (u.username ? '@' + u.username : (u.first_name || 'Игрок')).slice(0, 14),
-    best: 0, hist: [], lastResetEpoch: 0
+    best: 0, bestLvl: 1, lastResetEpoch: 0
   }, JSON.parse(localStorage.getItem('nb_save') || 'null') || {});
+
   if (u.id) save.uid = 'max_' + u.id;
   if (u.username || u.first_name) save.name = (u.username ? '@' + u.username : u.first_name).slice(0, 14);
   const saveState = () => localStorage.setItem('nb_save', JSON.stringify(save));
@@ -70,17 +73,51 @@
 
   function showMsg(txt, col = '#38bdf8') { msg = txt; msgCol = col; msgT = 0.65; }
 
+  const isShapeMode = () => lvl >= 7 && lvl <= 10;
+
+  function traceShape(sh, x, y, r) {
+    ctx.beginPath();
+    if (sh === 'circle') { ctx.arc(x, y, r, 0, 6.28); return; }
+    if (sh === 'square') { const s = r * 0.85; ctx.rect(x - s, y - s, s * 2, s * 2); return; }
+    if (sh === 'rect') { ctx.rect(x - r * 1.15, y - r * 0.62, r * 2.3, r * 1.24); return; }
+    if (sh === 'diamond') {
+      ctx.moveTo(x, y - r * 1.15); ctx.lineTo(x + r * 0.9, y);
+      ctx.lineTo(x, y + r * 1.15); ctx.lineTo(x - r * 0.9, y); ctx.closePath(); return;
+    }
+    const sides = sh === 'triangle' ? 3 : 6;
+    const rot = sh === 'triangle' ? -Math.PI / 2 : 0;
+    for (let i = 0; i < sides; i++) {
+      const a = rot + (i / sides) * 6.28;
+      i ? ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r) : ctx.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
+    }
+    ctx.closePath();
+  }
+
   function spawnRing() {
     const startR = Math.max(W, H) * 0.46;
-    const lvlSpd = 65 * Math.pow(1.03, lvl - 1);
-    const baseSpd = lvlSpd * skill * (feverT > 0 ? 1.08 : 1);
-    const dblChance = Math.min(0.42, Math.max(0, (lvl - 1) * 0.045 + (skill - 1) * 0.2));
+    const targetR = Math.max(34, Math.min(W, H) * 0.105);
+    if (isShapeMode()) {
+      // Скорость на 7 ур. падает до начальной и растёт на 3%/ур., но не быстрее 2 кругов перебора (12с)
+      const mult = Math.pow(1.03, lvl - 7);
+      const maxSpdFor2Cycles = (startR - targetR) / (12.0 / mult);
+      const spd = Math.min(65 * mult, maxSpdFor2Cycles);
+      shapeLocked = false;
+      rings.push({
+        r: startR, spd, col: cols[Math.floor(Math.random() * cols.length)],
+        hits: 1, shape: SHAPES[Math.floor(Math.random() * SHAPES.length)]
+      });
+      return;
+    }
+    const effLvl = lvl >= 11 ? (1 + (lvl - 11) * 0.5) : lvl;
+    const lvlSpd = 65 * Math.pow(1.03, effLvl - 1);
+    const baseSpd = lvlSpd * (lvl >= 11 ? 0.92 : skill) * (feverT > 0 ? 1.08 : 1);
+    const dblChance = Math.min(0.4, Math.max(0, (effLvl - 1) * 0.04));
     const roll = Math.random();
-    if (feverT <= 0 && lvl >= 3 && roll < 0.13) {
+    if (feverT <= 0 && lvl >= 3 && lvl < 11 && roll < 0.12) {
       rings.push({ r: startR, spd: baseSpd * 0.94, col: '#ef4444', hits: 1, trap: true });
-    } else if (roll < 0.13 + dblChance) {
-      rings.push({ r: startR, spd: baseSpd * 0.88, col: '#f59e0b', hits: 2, trap: false });
-    } else if (lvl >= 2 && roll < 0.30 + dblChance) {
+    } else if (roll < 0.12 + dblChance) {
+      rings.push({ r: startR, spd: baseSpd * 0.88, col: '#f59e0b', hits: 2 });
+    } else if (lvl >= 2 && roll < 0.28 + dblChance) {
       rings.push({ r: startR, spd: baseSpd * 1.15, col: '#ec4899', hits: 1, fast: true });
     } else {
       rings.push({ r: startR, spd: baseSpd, col: cols[Math.floor(Math.random() * cols.length)], hits: 1 });
@@ -88,8 +125,10 @@
   }
 
   function getHitWin() {
-    const base = 132 * Math.pow(0.95, lvl - 1);
-    return Math.max(44, Math.round(base / Math.sqrt(skill)));
+    if (isShapeMode()) return Math.max(54, Math.round(115 * Math.pow(0.96, lvl - 7)));
+    const effLvl = lvl >= 11 ? (1 + (lvl - 11) * 0.5) : lvl;
+    const base = 132 * Math.pow(0.95, effLvl - 1);
+    return Math.max(46, Math.round(base / Math.sqrt(lvl >= 11 ? 0.9 : skill)));
   }
 
   function hexRgba(hex, a) {
@@ -112,14 +151,15 @@
     ctx.fillStyle = g;
     ctx.beginPath(); ctx.arc(cx, cy, outer, 0, 6.28); ctx.arc(cx, cy, inner, 0, 6.28, true); ctx.fill();
 
+    const sh = r.shape || 'circle';
     ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5;
     if (r.fast) ctx.setLineDash([14, 10]);
-    ctx.beginPath(); ctx.arc(cx, cy, rad, 0, 6.28); ctx.stroke();
+    traceShape(sh, cx, cy, rad); ctx.stroke();
 
     ctx.strokeStyle = r.col; ctx.lineWidth = r.hits > 1 ? 6 : 4.5;
-    ctx.beginPath(); ctx.arc(cx, cy, rad, 0, 6.28); ctx.stroke();
-    if (r.hits > 1) { ctx.beginPath(); ctx.arc(cx, cy, rad + 11, 0, 6.28); ctx.stroke(); }
-    if (r.trap) { ctx.setLineDash([5, 6]); ctx.beginPath(); ctx.arc(cx, cy, Math.max(1, rad - 8), 0, 6.28); ctx.stroke(); }
+    traceShape(sh, cx, cy, rad); ctx.stroke();
+    if (r.hits > 1) { traceShape(sh, cx, cy, rad + 11); ctx.stroke(); }
+    if (r.trap) { ctx.setLineDash([5, 6]); traceShape(sh, cx, cy, Math.max(1, rad - 8)); ctx.stroke(); }
     ctx.restore();
   }
 
@@ -127,6 +167,7 @@
     lockSheet();
     score = 0; combo = 1; lvl = 1; hitsInLvl = 0; feverT = 0; rings = [];
     BeatFX.fx = []; BeatFX.waves = []; spawnCd = 0.35; skill = 1.0; streak = 0; msgT = 0;
+    pulseT = 0; aimShape = 0; shapeTimer = 0; shapeLocked = false;
     const b = getPlayBounds();
     cx = W / 2; cy = (b.minY + b.maxY) / 2; pickTargetPos(); playing = true;
     document.getElementById('modal').classList.add('hidden');
@@ -137,16 +178,33 @@
     document.getElementById('lv').textContent = lvl;
     document.getElementById('sc').textContent = score;
     document.getElementById('cb').textContent = combo;
-    const pct = feverT > 0 ? Math.round((feverT / 6) * 100) : Math.round((hitsInLvl / 12) * 100);
+    const goal = isShapeMode() ? 6 : 12;
+    const pct = feverT > 0 ? Math.round((feverT / 6) * 100) : Math.round((hitsInLvl / goal) * 100);
     const fill = document.getElementById('bar-fill');
     fill.style.width = pct + '%';
     fill.classList.toggle('fever', feverT > 0);
-    document.getElementById('bar-txt').textContent = feverT > 0 ? '🔥 FEVER x2' : ('УР.' + lvl + ' · ' + hitsInLvl + '/12');
+    document.getElementById('bar-txt').textContent = feverT > 0 ? '🔥 FEVER x2' : ('УР.' + lvl + ' · ' + hitsInLvl + '/' + goal);
   }
 
   function tap() {
     if (!playing || !rings.length) return;
     const targetR = Math.max(34, Math.min(W, H) * 0.105);
+    const curSh = isShapeMode() ? SHAPES[aimShape] : 'circle';
+
+    if (isShapeMode()) {
+      const f = rings[0];
+      if (!shapeLocked) {
+        if (curSh === f.shape) {
+          shapeLocked = true; BeatFX.playNote();
+          BeatFX.spawnHit(cx, cy, targetR, f.col, false);
+          showMsg('ФОРМА ПОЙМАНА! ЖДИ ОРЕОЛ', f.col);
+        } else {
+          showMsg('НЕ ТА ФОРМА!', '#ef4444'); BeatFX.beep(150, 0.15);
+        }
+        return;
+      }
+    }
+
     let best = null, minD = 9999;
     rings.forEach(r => { const d = Math.abs(r.r - targetR); if (d < minD) { minD = d; best = r; } });
     const win = getHitWin();
@@ -158,7 +216,7 @@
         showMsg('ЛОВУШКА! НЕ ТАПАЙ!', '#ef4444'); BeatFX.beep(120, 0.25); updateHud();
         return;
       }
-      const acc = Math.max(0, 1 - minD / win); // 1.0 прямо в линию, 0.0 на краю ореола
+      const acc = Math.max(0, 1 - minD / win);
       const perf = acc >= 0.72;
       BeatFX.playNote();
       if (best.hits > 1) {
@@ -168,23 +226,26 @@
         return;
       }
       const mult = feverT > 0 ? 2 : 1;
-      const basePts = 10 + Math.round(acc * 22);
-      const pts = Math.round(basePts * combo * mult);
+      const pts = Math.round((10 + Math.round(acc * 22)) * combo * mult * (isShapeMode() ? 1.5 : 1));
       score += pts; combo = Math.min(8, combo + 1); adapt(true, perf);
+      const goal = isShapeMode() ? 6 : 12;
       if (feverT <= 0) {
         hitsInLvl++;
-        if (hitsInLvl >= 12) {
-          hitsInLvl = 0; feverT = 6.0; lvl++;
-          showMsg('🔥 FEVER x2 · УРОВЕНЬ ' + lvl, '#f59e0b');
+        if (hitsInLvl >= goal) {
+          hitsInLvl = 0; feverT = isShapeMode() ? 0 : 6.0; lvl++;
+          const note = lvl === 7 ? ' · НОВЫЙ РЕЖИМ ФОРМ!' : (lvl === 11 ? ' · СПОКОЙНЫЙ ПОТОК!' : '');
+          showMsg('УРОВЕНЬ ' + lvl + note, '#f59e0b');
         } else showMsg((perf ? 'ИДЕАЛЬНО! +' : 'ТОЧНО +') + pts, best.col);
       } else showMsg('FEVER +' + pts, '#f59e0b');
       BeatFX.spawnHit(cx, cy, targetR, best.col, perf);
       rings.splice(rings.indexOf(best), 1);
+      shapeLocked = false;
       updateHud();
     } else {
       if (best) {
         BeatFX.spawnCrumble(cx, cy, Math.max(20, best.r), best.col);
         rings.splice(rings.indexOf(best), 1);
+        shapeLocked = false;
       }
       combo = 1; hitsInLvl = Math.max(0, hitsInLvl - 1); adapt(false, false);
       showMsg('МИМО!', '#ef4444'); BeatFX.beep(150, 0.18); updateHud();
@@ -201,6 +262,7 @@
     const maxDist = Math.max(W, H) * 0.4;
     const prox = near ? Math.max(0, Math.min(1, 1 - Math.abs(minD) / maxDist)) : 0;
     const haloCol = near ? near.col : '#38bdf8';
+    const curSh = isShapeMode() ? SHAPES[aimShape] : 'circle';
 
     ctx.save();
     if (prox > 0.03) {
@@ -215,34 +277,31 @@
       ctx.fillStyle = g;
       ctx.beginPath(); ctx.arc(cx, cy, hRad, 0, 6.28); ctx.fill();
     }
-    ctx.strokeStyle = '#ffffff';
+    ctx.strokeStyle = shapeLocked ? '#10b981' : '#ffffff';
     ctx.lineWidth = 3.5 + prox * 4.5;
-    ctx.beginPath(); ctx.arc(cx, cy, targetR, 0, 6.28); ctx.stroke();
+    traceShape(curSh, cx, cy, targetR); ctx.stroke();
     ctx.restore();
   }
 
 
 
+
   function renderChartAndLb() {
-    document.getElementById('best-val').textContent = 'Рекорд: ' + save.best;
-    const svg = document.getElementById('chart-svg');
-    const pts = save.hist.length ? save.hist : new Array(1).fill(0);
-    const maxV = Math.max(100, ...pts);
-    const coords = pts.map((v, i) => {
-      const x = pts.length === 1 ? 140 : (i / (pts.length - 1)) * 272 + 4;
-      const y = 58 - (v / maxV) * 48;
-      return x.toFixed(1) + ',' + y.toFixed(1);
-    });
-    svg.innerHTML = `<polyline fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round" points="${coords.join(' ')}" />` +
-      coords.map(c => { const [x, y] = c.split(','); return `<circle cx="${x}" cy="${y}" r="3" fill="#fff"/>`; }).join('');
+    const bLvl = Math.max(1, save.bestLvl || 1);
+    document.getElementById('best-val').textContent = 'Ур. ' + bLvl + ' · ' + save.best + ' оч.';
 
     const map = new Map();
-    onlineTop.forEach(p => map.set(p.id, { name: p.name, xp: p.xp, me: p.id === save.uid }));
+    onlineTop.forEach(p => map.set(p.id, { name: p.name, xp: p.xp, lvl: p.surv || 1, me: p.id === save.uid }));
     const prev = map.get(save.uid);
-    map.set(save.uid, { name: save.name, xp: Math.max(save.best, prev?.xp || 0), me: true });
+    map.set(save.uid, {
+      name: save.name,
+      xp: Math.max(save.best, prev?.xp || 0),
+      lvl: Math.max(bLvl, prev?.lvl || 1),
+      me: true
+    });
     const rows = Array.from(map.values()).sort((a, b) => b.xp - a.xp).slice(0, 15);
     document.getElementById('lb-list').innerHTML = rows.map((r, i) =>
-      `<div class="lb-row${r.me ? ' me' : ''}"><span>#${i + 1} ${r.name}</span><b>${r.xp} оч.</b></div>`
+      `<div class="lb-row${r.me ? ' me' : ''}"><span>#${i + 1} ${r.name}</span><b>Ур.${r.lvl} · ${r.xp} оч.</b></div>`
     ).join('');
   }
 
@@ -252,7 +311,8 @@
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           gameId: 'neonbeat', userId: save.uid, name: save.name,
-          score: newScore, totalXp: save.best, lastResetEpoch: save.lastResetEpoch || 0
+          score: newScore, totalXp: save.best, bestSurvSec: save.bestLvl || 1,
+          lastResetEpoch: save.lastResetEpoch || 0
         })
       });
       const d = await resp.json();
@@ -270,10 +330,9 @@
 
   function finishRun() {
     playing = false;
-    if (score > 0) {
+    if (score > 0 || lvl > 1) {
       if (score > save.best) save.best = score;
-      save.hist.push(score);
-      if (save.hist.length > 12) save.hist.shift();
+      if (lvl > (save.bestLvl || 1)) save.bestLvl = lvl;
       saveState();
       syncLb(score);
     }
@@ -283,6 +342,7 @@
     document.getElementById('modal').classList.remove('hidden');
     renderChartAndLb();
   }
+
 
   let touchStartY = 0;
   document.addEventListener('touchstart', e => {
@@ -339,10 +399,19 @@
   function loop(now) {
     requestAnimationFrame(loop);
     const dt = Math.min(0.05, (now - tLast) / 1000 || 0.016); tLast = now;
-    const targetR = Math.max(34, Math.min(W, H) * 0.105);
+    const baseR = Math.max(34, Math.min(W, H) * 0.105);
+    // На 5-м уровне прицел пульсирует: уменьшается на 30% и обратно с циклом 1.5с
+    if (playing && lvl === 5) pulseT += dt;
+    else pulseT = 0;
+    const pulseMult = (lvl === 5) ? (0.85 + 0.15 * Math.cos((pulseT / 1.5) * 6.283)) : 1;
+    const targetR = baseR * pulseMult;
 
     if (playing) {
-      const moveSpd = (38 + Math.min(95, (lvl - 1) * 11)) * (feverT > 0 ? 1.2 : 1);
+      if (isShapeMode() && !shapeLocked) {
+        shapeTimer += dt;
+        if (shapeTimer >= 1.0) { shapeTimer -= 1.0; aimShape = (aimShape + 1) % SHAPES.length; }
+      }
+      const moveSpd = isShapeMode() ? 28 : ((34 + Math.min(80, (lvl - 1) * 8)) * (feverT > 0 ? 1.15 : 1));
       const dx = tx - cx, dy = ty - cy, dist = Math.hypot(dx, dy);
       if (dist < 12) pickTargetPos();
       else { cx += (dx / dist) * moveSpd * dt; cy += (dy / dist) * moveSpd * dt; }
@@ -356,10 +425,13 @@
 
     if (playing) {
       spawnCd -= dt;
-      if (spawnCd <= 0) {
+      if (isShapeMode()) {
+        if (rings.length === 0 && spawnCd <= 0) { spawnRing(); spawnCd = 0.4; }
+      } else if (spawnCd <= 0) {
         spawnRing();
-        spawnCd = Math.max(0.65, (1.45 - (lvl - 1) * 0.045) / Math.sqrt(skill));
+        spawnCd = Math.max(0.7, (1.45 - (lvl - 1) * 0.04) / Math.sqrt(skill));
       }
+
       for (let i = rings.length - 1; i >= 0; i--) {
         const r = rings[i]; r.r -= r.spd * dt;
         const rad = Math.max(1, r.r);
@@ -367,9 +439,11 @@
 
         if (r.r < targetR - win) {
           rings.splice(i, 1);
+          shapeLocked = false;
           if (r.trap) { score += 10; updateHud(); continue; }
           BeatFX.spawnCrumble(cx, cy, rad, r.col);
           combo = 1; hitsInLvl = Math.max(0, hitsInLvl - 1); adapt(false, false);
+
           showMsg('ПРОПУСК!', '#ef4444'); BeatFX.beep(140, 0.18); updateHud();
         }
       }
