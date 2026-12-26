@@ -320,7 +320,7 @@
     const uList = $('upg-list'); uList.innerHTML = '';
     Object.entries(CFG.upgrades).forEach(([key, u]) => {
       const cur = save.upg[key] || 1;
-      const multPrice = key === 'fire' ? 3.0 : 1.5;
+      const multPrice = (key === 'fire' ? 3.0 : 1.5) * 1.5;
       const cost = Math.round((u.baseCost * 1.35 + u.stepCost * 1.15 * (cur - 1) * (1 + (cur - 1) * 0.14)) * multPrice);
       const row = document.createElement('div'); row.className = 'upg-item';
       row.innerHTML = `<span>${u.name} (Ур. ${cur})</span>`;
@@ -429,6 +429,27 @@
     }
     if ($('btn-open-ctrl')) $('btn-open-ctrl').onclick = () => $('ctrl-modal').classList.remove('hidden');
     if ($('btn-close-ctrl')) $('btn-close-ctrl').onclick = () => $('ctrl-modal').classList.add('hidden');
+    if ($('btn-reset-progress')) {
+      $('btn-reset-progress').onclick = () => {
+        if (!confirm('Сбросить все очки, уровни и улучшения в 0 и начать сначала?')) return;
+        save.totalXp = 0;
+        save.wallet = 0;
+        save.unlockedLvl = 1;
+        save.selLvl = 1;
+        save.survivalUnlocked = false;
+        save.nextGoal = 150;
+        save.skillFactor = 1.0;
+        save.hpAdapt = 1.0;
+        save.spdAdapt = 1.0;
+        save.failStreak = 0;
+        save.winStreak = 0;
+        save.tutorialDone = false;
+        save.upg = { dmg: 1, reload: 1, fire: 1 };
+        saveState();
+        $('ctrl-modal').classList.add('hidden');
+        renderMenu();
+      };
+    }
     if ($('btn-tut-ctrl')) {
       $('btn-tut-ctrl').onclick = () => {
         GameSFX.unlock();
@@ -615,12 +636,14 @@
         'Наведите прицел на Босса справа. Когда огонь прекратится и замигает «ТАП!!!», успейте тапнуть по нему за 5 сек (+3 патр. и +4с)!',
         'Быстро сбейте 3 духов подряд, чтобы зарядить шкалу БЕРСЕРКА до 100%!',
         '🔥 БЕРСЕРК АКТИВЕН! Бесконечные патроны и ×2 очки — сбивайте духов, пока не закончится шкала!',
+        'Остерегайтесь КРАСНЫХ духов! Выстрел по ним сбрасывает комбо и забирает 2 патрона. Сбейте обычного духа справа!',
         'Обучение пройдено! Вы готовы к бою — выберите действие ниже:'
       ];
-      $('tut-step').textContent = step <= 5 ? `ОБУЧЕНИЕ · ШАГ ${Math.min(4, step)} / 4` : 'ОБУЧЕНИЕ ЗАВЕРШЕНО';
+      const dispStep = step <= 4 ? step : (step === 5 ? 4 : 5);
+      $('tut-step').textContent = step <= 6 ? `ОБУЧЕНИЕ · ШАГ ${dispStep} / 5` : 'ОБУЧЕНИЕ ЗАВЕРШЕНО';
       $('tut-text').textContent = steps[step] || '';
-      $('tut-end-btns')?.classList.toggle('hidden', step !== 6);
-      $('btn-skip-tut')?.classList.toggle('hidden', step === 6);
+      $('tut-end-btns')?.classList.toggle('hidden', step !== 7);
+      $('btn-skip-tut')?.classList.toggle('hidden', step === 7);
 
       const u = applyDeviceUI();
       const baseSz = 96 * (u.targetScale || 1);
@@ -656,6 +679,19 @@
           targets[targets.length - 1].scale = 0.85;
         }
       } else if (step === 6) {
+        berserkTimer = 0; berserkCharge = 0; updateBerserkUI();
+        ammo = CFG.maxAmmo; reloading = false; renderAmmo();
+        targets.push({
+          lon: normLon(lon - 10), lat: 0, type: 'zero', isBoss: false, hits: 0, fading: false,
+          spr: spriteBank.zeros[0], hp: 1, maxHp: 1, hitFlash: 0, scale: 1, size: baseSz,
+          vLon: 0, vLat: 0, waveAmp: 0, waveFreq: 1, phase: 0, jukeCd: 99, life: 999
+        });
+        targets.push({
+          lon: normLon(lon + 16), lat: 0, type: 'normal', isBoss: false, hits: 0, fading: false,
+          spr: spriteBank.normals[0], hp: 1, maxHp: 1, hitFlash: 0, scale: 1, size: baseSz,
+          vLon: 0, vLat: 0, waveAmp: 0, waveFreq: 1, phase: 0, jukeCd: 99, life: 999
+        });
+      } else if (step === 7) {
         save.tutorialDone = true;
         saveState();
       }
@@ -945,8 +981,11 @@
     const mult = getCurLvl().scoreMult || 1;
 
     if (t.type === 'zero') {
-      combo = 1; GameSFX.zero(); spawnBurst(t);
-      popups.push({ lon: t.lon, lat: t.lat, text: 'СБРОС x1', col: '#ff2a55', life: 1.0 });
+      combo = 1;
+      ammo = Math.max(0, ammo - 2);
+      renderAmmo();
+      GameSFX.zero(); spawnBurst(t);
+      popups.push({ lon: t.lon, lat: t.lat, text: 'СБРОС x1 (-2 ПАТР)', col: '#ff2a55', life: 1.1 });
       targets.splice(targets.indexOf(t), 1); updateHUD();
       return;
     }
@@ -962,12 +1001,18 @@
       }
     } else {
       t.hp -= dmg;
-      // Магнитный щит (с 9 ур. при серии побед >=2, шанс 1/5, прочность в 1.5 раза меньше цели)
+      // Магнитный щит (с 9 ур. при серии побед >=2, шанс 1/5, прочность в 1.5 раза меньше цели + смещение как у Босса)
       if (!t.shieldUsed && !t.isBoss && t.type === 'normal' && getLvlNum() >= 9 && (save.winStreak || 0) >= 2 && t.hp > 0 && t.hp / t.maxHp <= 0.35) {
         t.shieldUsed = true;
         if (Math.random() < 0.2) {
           t.maxShield = Math.max(1, Math.round(t.maxHp / 1.5));
           t.shield = t.maxShield;
+          const dash = viewMode === '2d' ? 10 : 13;
+          t.lon = viewMode === '2d'
+            ? Math.max(-64, Math.min(64, t.lon + (Math.random() < 0.5 ? -dash : dash)))
+            : normLon(t.lon + (Math.random() < 0.5 ? -dash : dash));
+          t.lat = Math.max(-24, Math.min(24, t.lat + (Math.random() < 0.5 ? -6 : 6)));
+          t.vLon = -t.vLon;
           popups.push({ lon: t.lon, lat: t.lat + 5, text: '🛡 МАГНИТНЫЙ ЩИТ!', col: '#00b4ff', life: 0.85 });
         }
       }
@@ -1067,6 +1112,7 @@
     if (tutMode) {
       if (tutStep === 1 && targets.length === 0) setTimeout(() => setTutStep(2), 550);
       else if (tutStep === 4 && berserkTimer > 0) setTutStep(5, true);
+      else if (tutStep === 6 && !targets.some(x => x.type === 'normal')) setTimeout(() => setTutStep(7), 550);
     }
   }
 
@@ -1524,6 +1570,26 @@
               }
               popups.push({ lon: t.lon, lat: t.lat + 5, text: '👥 ПРИЗЫВ!', col: '#00ff88', life: 0.75 });
             }
+          }
+        }
+
+        // Начиная с 7-го уровня красные цели слегка подтягиваются в сторону прицела, пытаясь поймать выстрел
+        if (t.type === 'zero' && !tutMode && !testMode && getLvlNum() >= 7) {
+          const f = (H / 2) / Math.tan(rad(FOV / 2));
+          const aimLon = viewMode === '2d'
+            ? (lon + (aimX / f) * (180 / Math.PI))
+            : normLon(lon + (aimX / f) * (180 / Math.PI));
+          const aimLat = lat - (aimY / f) * (180 / Math.PI);
+          const toAimLon = viewMode === '2d' ? (aimLon - t.lon) : diffLon(aimLon, t.lon);
+          const toAimLat = aimLat - t.lat;
+          const dist = Math.hypot(toAimLon, toAimLat);
+          if (dist > 1 && dist < 55) {
+            const baseSpd = Math.max(8, Math.hypot(t.vLon, t.vLat));
+            const desiredVx = (toAimLon / dist) * baseSpd * 0.72;
+            const desiredVy = (toAimLat / dist) * baseSpd * 0.72;
+            const pull = Math.min(1, 0.85 * dt);
+            t.vLon += (desiredVx - t.vLon) * pull;
+            t.vLat += (desiredVy - t.vLat) * pull;
           }
         }
 
