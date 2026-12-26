@@ -203,20 +203,24 @@
     if (glState) glState.gl.viewport(0, 0, glCvs.width, glCvs.height);
   }
 
+  function getPlayerDmg() {
+    return 10 * Math.pow(1.12, (save.upg.dmg || 1) - 1);
+  }
+
   function getCurLvl() {
-    if (testMode) return CFG.levels[0];
+    if (testMode) return { id: 1, baseHp: 10, speedMult: 0.78, scoreMult: 1, zeroChance: 0.1 };
     const lvlNum = getLvlNum();
     const hpAdapt = save.hpAdapt || 1.0;
     const spdAdapt = save.spdAdapt || 1.0;
-    // Базовая формула: от уровня к уровню HP растёт на +10%, скорость на +4% (с учётом снижения старта на 15%)
-    const lvlHp = Math.pow(1.10, lvlNum - 1) * hpAdapt;
-    const lvlSpd = 0.78 * Math.pow(1.04, lvlNum - 1) * spdAdapt;
+    // Базовый урон = 10; HP врага растёт на +15% за уровень, скорость на +3.5%
+    const lvlHp = 10 * Math.pow(1.15, lvlNum - 1) * hpAdapt;
+    const lvlSpd = 0.78 * Math.pow(1.035, lvlNum - 1) * spdAdapt;
     return {
       id: lvlNum,
-      baseHp: Math.max(1, Math.min(150, Math.round(lvlHp))),
+      baseHp: Math.max(10, Math.round(lvlHp)),
       speedMult: Math.max(0.55, Math.min(1.45, +lvlSpd.toFixed(3))),
-      scoreMult: +(1 + (lvlNum - 1) * 0.12).toFixed(2),
-      zeroChance: Math.min(0.22, 0.11 + (lvlNum - 1) * 0.008)
+      scoreMult: +(1 + (lvlNum - 1) * 0.1).toFixed(2),
+      zeroChance: Math.min(0.22, 0.11 + (lvlNum - 1) * 0.007)
     };
   }
 
@@ -632,7 +636,7 @@
         ammo = 1; reloading = false; renderAmmo();
       } else if (step === 3) {
         ammo = CFG.maxAmmo; reloading = false; renderAmmo();
-        const bossHp = Math.max(5, (save.upg.dmg || 1) * 5);
+        const bossHp = Math.round(getPlayerDmg() * 4.5);
         targets.push({
           lon: normLon(lon + 17), lat: -4, type: 'normal', isBoss: true, hits: 0, fading: false,
           spr: spriteBank.normals[1] || spriteBank.normals[0], hp: bossHp, maxHp: bossHp, hitFlash: 0,
@@ -734,13 +738,13 @@
         renderAmmo();
         timeLeft = Math.min(CFG.roundTime + 35, timeLeft + 4);
         updateHUD();
-        addBerserkCharge(35);
+        addBerserkCharge(26);
         for (let k = 0; k < 22; k++) {
           const ang = (Math.PI * 2 * k) / 22, spd = 90 + Math.random() * 170;
           particles.push({ lon: t.lon, lat: t.lat, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, col: '#ff7b00', life: 0.8 });
         }
         const mult = getCurLvl().scoreMult || 1;
-        const effHp = Math.min(25, t.maxHp);
+        const effHp = Math.min(25, Math.round(t.maxHp / 10));
         const baseGlory = (10 + effHp * 2.5) * (t.isBoss ? 1.8 : 1);
         const pts = Math.max(12, Math.round(baseGlory * mult * (berserkTimer > 0 ? 1.5 : 1)));
         score += pts;
@@ -819,26 +823,28 @@
     const r = Math.random();
     let type = 'normal', isBoss = false, timeBonus = 0, clockHp = 1;
 
+    const lvlNum = getLvlNum();
     const inBerserk = forceHeavy || berserkTimer > 0;
-    // Все фишки (часы, часы-боссы, повышенный шанс боссов и поблажка <10с) работают с 6-го уровня
+    // Часы работают с 6-го уровня; Боссы появляются только начиная с 4-го уровня
     const bonusOn = hasBonusFeatures();
     const clockChance = bonusOn ? (timeLeft < 10 ? 0.38 : 0.15) : 0;
-    const bossChance = bonusOn ? (1 / 26) : (1 / 45);
+    const canSpawnBoss = !tutMode && !testMode && lvlNum >= 4;
+    const bossChance = canSpawnBoss ? (lvlNum >= 6 ? (1 / 26) : (1 / 38)) : 0;
 
     if (!inBerserk && clockChance > 0 && r < clockChance) {
       type = 'clock';
       if (Math.random() < 0.22) {
         isBoss = true;
-        clockHp = Math.max(4, Math.round(lvl.baseHp * 2.2));
+        clockHp = Math.max(20, Math.round(lvl.baseHp * 2.2));
         timeBonus = 12 + Math.floor(Math.random() * 7); // Часы-Босс: +12..18 сек
       } else {
-        const tier = 1 + Math.floor(Math.random() * 3); // 1, 2 или 3 уровень часов
-        clockHp = tier;
-        timeBonus = 2 + tier * 2; // +4, +6 или +8 сек в зависимости от HP часов
+        const tier = 1 + Math.floor(Math.random() * 3);
+        clockHp = Math.max(10, Math.round(getPlayerDmg() * (tier * 0.85)));
+        timeBonus = 2 + tier * 2; // +4, +6 или +8 сек
       }
     } else if (!inBerserk && r < clockChance + lvl.zeroChance) {
       type = 'zero';
-    } else if (Math.random() < bossChance) {
+    } else if (bossChance > 0 && Math.random() < bossChance) {
       isBoss = true;
     }
 
@@ -848,26 +854,34 @@
 
     const rageHpMult = (rageMode && type === 'normal') ? 1.5 : 1;
     const bskHpMult = (inBerserk && type === 'normal') ? 1.5 : 1;
-    const baseHp = Math.max(inBerserk ? 2 : 1, Math.round(lvl.baseHp * rageHpMult * bskHpMult));
-    const maxHp = type === 'zero' ? 1 : (type === 'clock' ? clockHp : (isBoss ? Math.max(5, baseHp * 4) : baseHp));
-    const baseSz = (isBoss ? 124 : (type === 'clock' ? (76 + clockHp * 6) : 92)) * (u.targetScale || 1);
-    // Единая скорость для всех целей на уровне (без бешеного разгона боссов)
+    const baseHp = Math.max(10, Math.round(lvl.baseHp * rageHpMult * bskHpMult));
+    // Чем выше уровень, тем плотнее Босс (множитель от 3.5x на 4 ур. и выше каждые 3 уровня)
+    const bossTier = Math.max(0, Math.floor((lvlNum - 4) / 3));
+    const bossHpMult = 3.5 + bossTier * 0.55;
+    const maxHp = type === 'zero' ? 1 : (type === 'clock' ? clockHp : (isBoss ? Math.round(baseHp * bossHpMult) : baseHp));
+    const baseSz = (isBoss ? 124 : (type === 'clock' ? 84 : 92)) * (u.targetScale || 1);
     const spd = lvl.speedMult;
 
-    const lvlRank = Math.min(5, getLvlNum());
+    const lvlRank = Math.min(5, lvlNum);
     const waveAmp = lvlRank >= 2 ? Math.min(10, 3.5 + lvlRank * 1.2) : 0;
     const waveFreq = 1.5 + Math.random() * 0.8;
     const phase = Math.random() * Math.PI * 2;
     const jukeCd = lvlRank >= 4 ? (4.2 + Math.random() * 1.6) : 99;
 
+    // 4-6 ур.: обычный босс; 7-9 ур.: +Телепорт; 10-12 ур.: +Бастион; 13+ ур.: +Призыватель
     let bossKind = null, shield = 0, maxShield = 0, abilityCd = 0;
     if (isBoss && type === 'normal') {
-      const kinds = ['teleport', 'bastion', 'summoner'];
-      bossKind = kinds[Math.floor(Math.random() * kinds.length)];
-      if (bossKind === 'teleport') {
+      const poolKinds = ['normal_boss'];
+      if (lvlNum >= 7) poolKinds.push('teleport');
+      if (lvlNum >= 10) poolKinds.push('bastion');
+      if (lvlNum >= 13) poolKinds.push('summoner');
+      bossKind = poolKinds[Math.floor(Math.random() * poolKinds.length)];
+      if (bossKind === 'normal_boss') {
+        timeBonus = 4 + Math.floor(Math.random() * 3); // +4..6 сек
+      } else if (bossKind === 'teleport') {
         timeBonus = 6 + Math.floor(Math.random() * 4); // +6..9 сек
       } else if (bossKind === 'bastion') {
-        maxShield = Math.max(4, Math.round(maxHp * 0.7));
+        maxShield = Math.max(15, Math.round(maxHp * 0.65));
         shield = maxShield;
         abilityCd = 6.0;
         timeBonus = 9 + Math.floor(Math.random() * 4); // +9..12 сек
@@ -929,7 +943,7 @@
     if (berserkTimer <= 0) ammo--;
     shotsCount++; renderAmmo(); shake = t.isBoss ? 42 : 30;
     hitFlashTimer = 0.16; $('crosshair').classList.add('hit-flash');
-    const dmg = save.upg.dmg || 1;
+    const dmg = getPlayerDmg();
     const mult = getCurLvl().scoreMult || 1;
 
     if (t.type === 'zero') {
@@ -963,9 +977,12 @@
 
     if (t.hp > 0) {
       GameSFX.shoot(combo);
-      // Добивание: только если на цель ушло >3 выстрелов, шанс 1/5 (в обучении на шаге 3 — 100% и таймер 5с)
+      // Добивание: после 3-го уровня, если сделано >=3 выстрелов и остался ровно 1 последний выстрел до смерти (t.hp <= dmg), шанс 1/5
       const isTutBoss = tutMode && tutStep === 3;
-      const canStagger = isTutBoss ? (t.hits >= 3) : (t.hits > 3 && Math.random() < 0.2);
+      const isLastShot = t.hp <= dmg;
+      const canStagger = isTutBoss
+        ? (t.hits >= 3 && isLastShot)
+        : (getLvlNum() > 3 && t.hits >= 3 && isLastShot && Math.random() < 0.2);
       if (!t.staggerUsed && t.type === 'normal' && canStagger) {
         const dur = isTutBoss ? 5.0 : 1.4;
         t.staggered = true;
@@ -976,7 +993,8 @@
         lockTime = 0;
         return;
       }
-      if (t.type === 'normal') addBerserkCharge(4);
+      // Скорость набора Берсерка снижена на 25% (+3% за попадание по жирной цели)
+      if (t.type === 'normal') addBerserkCharge(3);
       const hitBonus = t.isBoss ? 2 : 1;
       score += hitBonus;
       updateHUD();
@@ -1001,15 +1019,16 @@
     else if (t.type === 'normal') killNormal++;
 
     const lvlFlat = Math.min(10, getLvlNum() - 1) * 3;
-    const effHp = Math.min(25, t.maxHp);
+    const effHp = Math.min(25, Math.round(t.maxHp / 10));
     const twinMult = t.isTwin ? 3 : 1;
     const basePts = t.type === 'clock'
       ? ((12 + effHp * 3) * (t.isBoss ? 1.8 : 1))
-      : ((8 + effHp * 2 + lvlFlat) * (t.isBoss ? 2 : 1) * twinMult);
+      : ((10 + effHp * 2.5 + lvlFlat) * (t.isBoss ? 2 : 1) * twinMult);
     const bonusMult = (1 + (combo - 1) * 0.1 + (rageMode ? 0.25 : 0)) * (berserkTimer > 0 ? 2 : 1);
     const pts = Math.max(5, Math.round(basePts * bonusMult * mult));
     score += pts; combo = Math.min(6, combo + 1);
-    if (t.type === 'normal') addBerserkCharge(t.isTwin ? 40 : 22);
+    // Скорость набора Берсерка снижена на 25% (+16% за обычное убийство)
+    if (t.type === 'normal') addBerserkCharge(t.isTwin ? 30 : 16);
     if (t.isBoss) bossBonusScore += pts;
     if (!tutMode && !testMode && !rageMode && score >= getGoalScore()) triggerRage(true);
 
@@ -1071,8 +1090,8 @@
     if (passed) {
       save.failStreak = 0;
       save.winStreak = (save.winStreak || 0) + 1;
-      save.hpAdapt = Math.min(2.2, +((save.hpAdapt || 1.0) * 1.04).toFixed(3));
-      save.spdAdapt = Math.min(1.4, +((save.spdAdapt || 1.0) * 1.02).toFixed(3));
+      save.hpAdapt = Math.min(1.8, +((save.hpAdapt || 1.0) * 1.03).toFixed(3));
+      save.spdAdapt = Math.min(1.3, +((save.spdAdapt || 1.0) * 1.02).toFixed(3));
       if (lvlNum >= (save.unlockedLvl || 1)) {
         const nextStep = 150 + lvlNum * 95;
         save.nextGoal = Math.max(nextStep, Math.min(goal + 200, Math.round(score * 0.72)));
@@ -1082,10 +1101,10 @@
     } else {
       save.winStreak = 0;
       save.failStreak = (save.failStreak || 0) + 1;
-      // 1-е поражение: снижаем скорость; 2-е и далее: снижаем и скорость, и HP (опыт не падает)
-      save.spdAdapt = Math.max(0.65, +((save.spdAdapt || 1.0) * 0.93).toFixed(3));
+      // Мягкий откат сложности на 5%, чтобы не бесило (опыт за уровень не снижается)
+      save.spdAdapt = Math.max(0.7, +((save.spdAdapt || 1.0) * 0.95).toFixed(3));
       if (save.failStreak >= 2) {
-        save.hpAdapt = Math.max(0.6, +((save.hpAdapt || 1.0) * 0.88).toFixed(3));
+        save.hpAdapt = Math.max(0.65, +((save.hpAdapt || 1.0) * 0.95).toFixed(3));
       }
       if (lvlNum === (save.unlockedLvl || 1)) {
         const minStep = 150 + (lvlNum - 1) * 85;
@@ -1272,7 +1291,7 @@
           } else if (t.isBoss && t.scale > 0.4) {
             ctx.shadowBlur = 0; ctx.font = '900 12px system-ui, sans-serif'; ctx.textAlign = 'center';
             ctx.lineWidth = 3; ctx.strokeStyle = '#070212';
-            const bTitles = { teleport: '⚡ ТЕЛЕПОРТ', bastion: '🛡 БАСТИОН', summoner: '👥 ПРИЗЫВАТЕЛЬ' };
+            const bTitles = { normal_boss: 'БОСС', teleport: '⚡ ТЕЛЕПОРТ', bastion: '🛡 БАСТИОН', summoner: '👥 ПРИЗЫВАТЕЛЬ' };
             const bossTxt = t.type === 'clock' ? `★ +${t.timeBonus}с БОСС ★` : `★ ${bTitles[t.bossKind] || 'БОСС'} ★`;
             ctx.strokeText(bossTxt, pr.x, pr.y - sz * 0.72);
             ctx.fillStyle = '#ffbe0b';
@@ -1484,7 +1503,7 @@
                 targets.push({
                   lon: viewMode === '2d' ? t.lon + (m ? 6 : -6) : normLon(t.lon + (m ? 7 : -7)),
                   lat: t.lat + (m ? 4 : -4), type: 'normal', isBoss: false, hits: 0, fading: false,
-                  spr: spriteBank.normals[0], hp: 1, maxHp: 1, hitFlash: 0, scale: 0.2, size: 74,
+                  spr: spriteBank.normals[0], hp: 10, maxHp: 10, hitFlash: 0, scale: 0.2, size: 74,
                   vLon: t.vLon * (m ? 1.1 : -1.1), vLat: (m ? 8 : -8),
                   waveAmp: 8, waveFreq: 2.4, phase: m * 2, jukeCd: 99, life: 14
                 });
