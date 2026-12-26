@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <title>OFFICE RUSH</title>
+  <link rel="icon" type="image/png" href="img/favicon.png">
+  <meta property="og:title" content="OFFICE RUSH">
+  <meta property="og:description" content="Разгоняй лентяев в офисе, лови кофе-брейки и переживи аврал!">
+  <meta property="og:image" content="https://games.wolf-studio.ru/office_rush/img/logo.png">
+  <script>
+    (function() {
+      var s = document.createElement('script');
+      s.src = ['https:/', 'st.max.ru', 'js', 'max-web-app.js'].join('/');
+      document.head.appendChild(s);
+    })();
+  </script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="ios-scroll-trap"><div id="ios-scroll-spacer"></div></div>
+  <canvas id="gl-canvas"></canvas>
+  <canvas id="game-canvas"></canvas>
+
+  <div id="edge-left" class="edge-glow"></div>
+  <div id="edge-right" class="edge-glow"></div>
+  <div id="berserk-vignette"></div>
+
+  <div id="tut-banner" class="hidden">
+    <div class="tut-head">
+      <span id="tut-step">СТАЖИРОВКА · 1 / 5</span>
+      <button id="btn-skip-tut">Пропустить ✕</button>
+    </div>
+    <div id="tut-text">Ведите пальцем по экрану — при наведении на лентяя полетят задачи!</div>
+    <div id="tut-end-btns" class="hidden">
+      <button id="btn-tut-play" class="primary">▶ Начать смену</button>
+      <button id="btn-tut-menu">Вернуться в меню</button>
+    </div>
+  </div>
+
+
+  <div id="crosshair">
+    <div id="ch-low-txt">ЗАКАНЧИВАЕТСЯ КОФЕ</div>
+    <div id="ch-reload"></div>
+    <div class="ch-ban"></div>
+    <span class="ch-line h"></span>
+    <span class="ch-line v"></span>
+    <span class="ch-ring"></span>
+  </div>
+
+  <!-- Верхний HUD -->
+  <div id="hud-top">
+    <div class="score-col">
+      <div class="stat-val" id="score">0</div>
+      <div class="stat-sub"><span class="stat-mult">x<span id="combo">1</span></span> · <span id="goal-wrap">До Аврала: <b id="goal-score">450</b></span></div>
+      <div id="berserk-wrap" title="Шкала Кофейного Удара">
+        <div id="berserk-fill"></div>
+        <span id="berserk-lbl">☕ ПОТОК 0%</span>
+      </div>
+    </div>
+
+    <div id="nixie-timer" aria-label="Время">45</div>
+
+    <div class="top-col-right">
+      <div class="top-btns">
+        <button id="btn-sound" title="Звук">🔊</button>
+        <button id="btn-settings" title="Меню и Прокачка">⚙</button>
+      </div>
+      <button id="btn-exit-test" class="hidden exit-test-btn" title="Вернуться в настройки">↩ В настройки</button>
+    </div>
+  </div>
+
+  <!-- Нижняя обойма -->
+  <div id="ammo-box" class="pos-right" title="Нажмите или ПКМ/Пробел">
+    <div id="ammo-warn-txt">МАЛО ЗАРЯДА</div>
+    <div id="reload-bar"></div>
+    <div id="ammo-count">9 / 9</div>
+    <div id="ammo-slots"></div>
+  </div>
+
+  <!-- Главное меню -->
+  <div id="overlay" class="modal">
+    <div class="card" id="menu-card">
+      <div class="card-head">
+        <div style="display:flex; align-items:center; gap:6px; min-width:0;">
+          <h1 id="modal-title">OFFICE RUSH</h1>
+          <button id="btn-mode-pill" class="mode-pill" title="Нажмите для переключения 3D / 2D">3D</button>
+        </div>
+        <button id="btn-challenge" class="share-top">⚔ ПОДЕЛИТЬСЯ ИГРОЙ</button>
+      </div>
+
+      <!-- Никнейм (авто из MAX, можно менять) -->
+      <div class="player-row">
+        <input id="player-name" type="text" maxlength="14" placeholder="Ваш никнейм">
+      </div>
+
+      <button id="btn-open-ctrl" class="ctrl-open-btn">⚙ НАСТРОЙКИ УПРАВЛЕНИЯ</button>
+
+      <!-- Уровни 1-5 и Выживание -->
+      <div class="settings-block">
+        <div class="lvl-grid" id="lvl-grid"></div>
+      </div>
+
+      <!-- Бесконечная прокачка навыков + Очки -->
+      <div class="settings-block">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <label>Офисные навыки:</label>
+          <div class="wallet">KPI: <b id="wallet-pts">0</b></div>
+        </div>
+        <div class="upg-list" id="upg-list"></div>
+      </div>
+
+      <button id="btn-start" class="primary" style="margin-bottom:10px;">СТАРТ: УРОВЕНЬ 1</button>
+
+      <!-- ТОП-15 игроков -->
+      <div class="settings-block" style="margin-bottom:8px;">
+        <label>Таблица лидеров (ТОП-15):</label>
+        <div class="lb-list" id="lb-list"></div>
+      </div>
+
+      <button id="btn-open-fb" class="fb-open-btn">💬 Написать разработчику / Идея</button>
+    </div>
+  </div>
+
+  <!-- Окно настроек управления -->
+  <div id="ctrl-modal" class="modal hidden">
+    <div class="card" style="max-width:360px;">
+      <div class="card-head">
+        <h2 style="font-size:16px; color:#00f5d4;">⚙ Настройки управления</h2>
+      </div>
+      <div class="settings-block">
+        <label>Формат игры:</label>
+        <div class="pos-grid" id="mode-grid" style="margin-top:5px;">
+          <button data-mode="3d" class="active">3D 360°</button>
+          <button data-mode="2d">2D</button>
+        </div>
+      </div>
+      <div class="settings-block">
+        <label>Расположение обоймы:</label>
+        <div class="pos-grid" id="pos-grid" style="margin-top:5px;">
+          <button data-pos="pos-left">↙ Слева</button>
+          <button data-pos="pos-right" class="active">Справа ↘</button>
+        </div>
+      </div>
+      <div class="settings-block">
+        <label style="display:flex; justify-content:space-between;">Чувствительность 3D: <b id="val-sens-3d" style="color:#00f5d4;">100%</b></label>
+        <input type="range" id="in-sens-3d" min="80" max="120" step="5" value="100" style="width:100%; margin-top:5px; accent-color:#00f5d4;">
+      </div>
+      <div class="settings-block">
+        <label style="display:flex; justify-content:space-between;">Чувствительность 2D: <b id="val-sens-2d" style="color:#00f5d4;">100%</b></label>
+        <input type="range" id="in-sens-2d" min="80" max="120" step="5" value="100" style="width:100%; margin-top:5px; accent-color:#00f5d4;">
+      </div>
+      <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-bottom: 8px;">
+        <button id="btn-tut-ctrl" class="primary" style="background:linear-gradient(90deg,#ff9e00,#ff5400); color:#fff; font-size:12px; padding:10px 4px;">🎓 ОБУЧЕНИЕ</button>
+        <button id="btn-test-ctrl" class="primary" style="background:linear-gradient(90deg,#00bbf9,#00f5d4); color:#070212; font-size:12px; padding:10px 4px;">🎯 ТЕСТ</button>
+        <button id="btn-close-ctrl" class="primary" style="font-size:12px; padding:10px 4px;">ГОТОВО</button>
+      </div>
+      <button id="btn-reset-progress" style="width:100%; padding:9px; border-radius:9px; border:1px solid #ff2a55; background:rgba(255,42,85,0.16); color:#ff6b8b; font-size:11px; font-weight:800; cursor:pointer;">🗑 Сбросить весь прогресс в 0</button>
+    </div>
+  </div>
+
+  <!-- Итоги раунда -->
+  <div id="round-modal" class="modal hidden">
+    <div class="card" style="max-width:360px; text-align:center;">
+      <h2 id="rm-status" style="font-size:18px; color:#00f5d4; margin-bottom:10px;">СМЕНА ЗАВЕРШЕНА</h2>
+      <div class="rm-grid">
+        <div class="rm-row"><span>Заработано KPI:</span><b id="rm-score" style="color:#ffbe0b; font-size:16px;">0</b></div>
+        <div class="rm-row"><span>Отправлено задач:</span><b id="rm-shots">0</b></div>
+        <div class="rm-row"><span>Разбужено лентяев:</span><b id="rm-normal">0</b></div>
+        <div class="rm-row"><span>Пережито в АВРАЛЕ:</span><b id="rm-angry" style="color:#ff2a55;">0</b></div>
+        <div class="rm-row"><span>Отправлено в отпуск БОССОВ:</span><b id="rm-boss" style="color:#ffaa44;">0</b></div>
+      </div>
+      <button id="btn-rm-next" class="primary" style="margin-top:12px;">ПРОДОЛЖИТЬ</button>
+    </div>
+  </div>
+
+  <!-- Окно обратной связи -->
+  <div id="fb-modal" class="modal hidden">
+    <div class="card" style="max-width:360px;">
+      <div class="card-head">
+        <h2 style="font-size:16px; color:#00f5d4;">💬 Обратная связь</h2>
+      </div>
+      <div class="settings-block">
+        <label>Напишите отзыв, идею или сообщение об ошибке (придёт лично автору в MAX):</label>
+        <textarea id="in-fb-text" rows="4" maxlength="400" placeholder="Ваш текст..." style="width:100%; margin-top:6px; background:#1d0e3d; border:1px solid #4c268f; border-radius:8px; padding:8px; color:#fff; font-size:13px; resize:none;"></textarea>
+        <input id="in-fb-contact" type="text" maxlength="50" placeholder="Ваш @ник в MAX для ответа (необязательно)" style="width:100%; margin-top:6px; background:#1d0e3d; border:1px solid #4c268f; border-radius:8px; padding:8px; color:#fff; font-size:12px;">
+      </div>
+      <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px;">
+        <button id="btn-send-fb" class="primary">ОТПРАВИТЬ</button>
+        <button id="btn-close-fb" style="background:#27164d; border:1px solid #4d2b94; color:#fff; border-radius:10px; font-weight:700;">ОТМЕНА</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="sfx.js"></script>
+  <script src="assets.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
