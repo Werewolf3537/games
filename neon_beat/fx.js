@@ -149,6 +149,6 @@ window.BeatFX = {
   drawStaticText(ctx, W, H, msg, msgCol) {
     if (!msg) return;
     ctx.fillStyle = msgCol; ctx.font = '800 20px system-ui, sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText(msg, W / 2, 86);
+    ctx.fillText(msg, W / 2, 102);
   }
 };

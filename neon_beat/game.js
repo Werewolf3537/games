@@ -195,7 +195,9 @@
       const f = rings[0];
       if (!shapeLocked) {
         if (curSh === f.shape) {
-          shapeLocked = true; BeatFX.playNote();
+          shapeLocked = true;
+          f.spd = Math.max(f.spd, 65 * Math.pow(1.03, 3));
+          BeatFX.playNote();
           BeatFX.spawnHit(cx, cy, targetR, f.col, false);
           showMsg('ФОРМА ПОЙМАНА! ЖДИ ОРЕОЛ', f.col);
         } else {
