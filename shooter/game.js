@@ -446,6 +446,20 @@
         save.tutorialDone = false;
         save.upg = { dmg: 1, reload: 1, fire: 1 };
         saveState();
+        if (CFG.leaderboardUrl) {
+          fetch(CFG.leaderboardUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'user_reset',
+              gameId: CFG.maxBot?.gameId || 'shooter',
+              userId: save.uid
+            })
+          }).then(r => r.json()).then(d => {
+            if (Array.isArray(d.top)) onlineTop = d.top;
+            renderMenu();
+          }).catch(() => {});
+        }
         $('ctrl-modal').classList.add('hidden');
         renderMenu();
       };
