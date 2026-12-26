@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
   <title>Wolf Games — Игровой портал</title>
   <link rel="icon" type="image/png" href="favicon.png">
-  <meta property="og:title" content="WolfGames — Игровой портал">
+  <meta property="og:title" content="Wolf Games — Игровой портал">
   <meta property="og:description" content="Запускай мини-игры и соревнуйся с друзьями!">
-  <meta property="og:image" content="https://games.wolf-studio.ru/logo.png">
+  <meta property="og:image" content="https://wolf-studio.ru">
   <script>
     (function() {
       var s = document.createElement('script');
@@ -16,56 +16,112 @@
     })();
   </script>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, sans-serif; }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     html, body {
       position: fixed; inset: 0; width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none;
-      background: radial-gradient(circle at top, #1f0c47 0%, #070212 100%);
-      color: #fff; padding: 20px 16px; display: flex; flex-direction: column; align-items: center;
+      background: #0f172a;
+      color: #f8fafc; padding: 24px 16px; display: flex; flex-direction: column; align-items: center;
     }
-    .grid { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding-bottom: 24px; }
-    header { text-align: center; margin-bottom: 22px; }
-    h1 { font-size: 24px; color: #00f5d4; letter-spacing: 1px; text-shadow: 0 0 14px rgba(0,245,212,0.5); }
-    p.sub { font-size: 13px; color: #cbbde8; margin-top: 4px; }
-    .grid { width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 14px; }
+    header { text-align: center; margin-bottom: 24px; }
+    h1 { font-size: 22px; font-weight: 700; color: #f8fafc; letter-spacing: 0.4px; }
+    p.sub { font-size: 13px; color: #94a3b8; margin-top: 6px; }
+    .grid {
+      width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 12px;
+      overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding-bottom: 24px;
+    }
     .game-card {
-      background: rgba(24, 11, 52, 0.9); border: 1px solid #5a2ea6; border-radius: 16px;
-      padding: 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
-      box-shadow: 0 8px 24px rgba(0,0,0,0.45); transition: transform 0.15s, border-color 0.15s;
+      background: #1e293b; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 16px;
+      padding: 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15); transition: transform 0.15s, background 0.15s;
+      cursor: pointer;
     }
-    .game-card:active { transform: scale(0.98); border-color: #00f5d4; }
-    .info h2 { font-size: 17px; color: #fff; margin-bottom: 4px; }
-    .info p { font-size: 12px; color: #a899c9; line-height: 1.35; }
+    .game-card:active { transform: scale(0.98); background: #263349; }
+    .game-logo {
+      width: 58px; height: 58px; border-radius: 12px; object-fit: cover; flex-shrink: 0;
+      border: 1px solid rgba(255, 255, 255, 0.1); background: #0f172a;
+    }
+    .info { flex: 1; min-width: 0; }
+    .info h2 { font-size: 16px; font-weight: 600; color: #f8fafc; margin-bottom: 4px; }
+    .info p { font-size: 12px; color: #94a3b8; line-height: 1.4; }
     .tag {
-      display: inline-block; font-size: 10px; font-weight: 800; color: #ffbe0b;
-      background: rgba(255,190,11,0.14); padding: 2px 7px; border-radius: 6px; margin-bottom: 6px;
+      display: inline-block; font-size: 10px; font-weight: 600; color: #38bdf8;
+      background: rgba(56, 189, 248, 0.12); padding: 3px 8px; border-radius: 6px; margin-bottom: 6px;
     }
     .play-btn {
-      background: linear-gradient(90deg, #ff2a85, #7928ca); border: none; color: #fff;
-      padding: 11px 16px; border-radius: 12px; font-weight: 800; font-size: 13px;
+      background: #3b82f6; border: none; color: #fff;
+      padding: 10px 16px; border-radius: 10px; font-weight: 600; font-size: 13px;
       cursor: pointer; white-space: nowrap; flex-shrink: 0;
     }
+    .play-btn:active { background: #2563eb; }
+    .tag-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+    .tag { margin-bottom: 0; }
+    .tag.dev { color: #fbbf24; background: rgba(251, 191, 36, 0.14); }
+    .fb-btn {
+      margin-top: 14px; width: 100%; max-width: 440px; padding: 11px; border-radius: 12px;
+      border: 1px dashed rgba(255, 255, 255, 0.18); background: rgba(30, 41, 59, 0.5);
+      color: #94a3b8; font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    .modal {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.9); display: flex;
+      align-items: center; justify-content: center; padding: 16px; z-index: 10;
+    }
+    .modal.hidden { display: none; }
+    .m-card {
+      width: 100%; max-width: 380px; background: #1e293b; border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 16px; padding: 18px;
+    }
+    .m-card h2 { font-size: 17px; margin-bottom: 6px; color: #f8fafc; }
+    .m-card p { font-size: 12px; color: #94a3b8; margin-bottom: 10px; line-height: 1.4; }
+    .m-card textarea, .m-card input {
+      width: 100%; background: #0f172a; border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 10px; padding: 10px; color: #f8fafc; font-size: 13px; margin-bottom: 8px; resize: none;
+    }
+    .m-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px; }
+    .m-btns button { padding: 10px; border-radius: 10px; border: none; font-weight: 600; font-size: 13px; cursor: pointer; color: #fff; }
   </style>
 </head>
 <body>
   <header>
-    <h1>WOLF GAMES</h1>
+    <h1>Wolf Games</h1>
     <p class="sub" id="welcome">Выбери игру и побей рекорд друзей</p>
   </header>
 
   <div class="grid" id="games-list"></div>
+  <button class="fb-btn" id="btn-open-fb">💬 Оставить отзыв или идею для игр</button>
+
+  <div class="modal hidden" id="fb-modal">
+    <div class="m-card">
+      <h2>Обратная связь</h2>
+      <p>Напишите отзыв, идею для новой игры или сообщите об ошибке — сообщение придёт разработчику:</p>
+      <textarea id="fb-text" rows="4" maxlength="400" placeholder="Ваш отзыв или идея..."></textarea>
+      <input id="fb-contact" type="text" maxlength="50" placeholder="Ваш @ник для ответа (необязательно)">
+      <div class="m-btns">
+        <button id="fb-send" style="background:#3b82f6;">Отправить</button>
+        <button id="fb-close" style="background:#334155;">Отмена</button>
+      </div>
+    </div>
+  </div>
 
   <script>
-    // СПИСОК ВАШИХ ИГР (добавляйте новые проекты сюда одной строчкой)
     const GAMES = [
   {
     "id": "shooter",
-    "title": "SHOOTER",
+    "title": "Shooter",
     "tag": "3D 360° / 2D",
     "desc": "Сбивай духов в 2D или 3D, проходи уровни, улучшай оружие, ставь рекорды!",
     "path": "shooter/index.html",
     "logo": "shooter/img/logo.png"
-  }
-];
+  },
+      {
+        "id": "neonbeat",
+        "title": "Neon Beat",
+        "tag": "Ритм / Реакция",
+        "dev": true,
+        "desc": "В разработке, но уже можно играть! Лови ритм, тапай в такт и набивай комбо.",
+        "path": "neon_beat/index.html",
+        "logo": "neon_beat/img/logo.png"
+      }
+    ];
 
     const wa = window.WebApp;
     if (wa) {
@@ -79,7 +135,6 @@
       }
     }
 
-    // Проверка прямого запуска конкретной игры через ?startapp=neon или ?startapp=neon_beat_4500
     const urlParams = new URLSearchParams(location.search);
     const startParam = wa?.initDataUnsafe?.start_param || urlParams.get('startapp') || '';
     if (startParam) {
@@ -91,24 +146,54 @@
       }
     }
 
-    // Отрисовка витрины игр
     const list = document.getElementById('games-list');
     GAMES.forEach(g => {
       const card = document.createElement('div');
       card.className = 'game-card';
-      const logoHtml = g.logo ? `<img src="${g.logo}" alt="" style="width:58px;height:58px;border-radius:12px;object-fit:cover;flex-shrink:0;border:1px solid #4d2b94;">` : '';
+      const logoHtml = g.logo ? `<img class="game-logo" src="${g.logo}" alt="">` : '';
+      const devBadge = g.dev ? `<span class="tag dev">В разработке</span>` : '';
       card.innerHTML = `
         ${logoHtml}
-        <div class="info" style="flex:1;min-width:0;">
-          <span class="tag">${g.tag || '3D 360° / 2D'}</span>
+        <div class="info">
+          <div class="tag-row"><span class="tag">${g.tag || 'Мини-игра'}</span>${devBadge}</div>
           <h2>${g.title}</h2>
           <p>${g.desc}</p>
         </div>
-        <button class="play-btn">ИГРАТЬ</button>
+        <button class="play-btn">Играть</button>
       `;
       card.onclick = () => { location.href = g.path + location.hash; };
       list.appendChild(card);
     });
+
+    const FB_URL = ['https:/', 'functions.yandexcloud.net', 'd4e8ct9do3ofenu2cg1p'].join('/');
+    const fbModal = document.getElementById('fb-modal');
+    document.getElementById('btn-open-fb').onclick = () => fbModal.classList.remove('hidden');
+    document.getElementById('fb-close').onclick = () => fbModal.classList.add('hidden');
+    document.getElementById('fb-send').onclick = async () => {
+      const text = document.getElementById('fb-text').value.trim();
+      if (!text) return;
+      const u = wa?.initDataUnsafe?.user || {};
+      const contact = document.getElementById('fb-contact').value.trim() || (u.username ? '@' + u.username : '');
+      const btn = document.getElementById('fb-send');
+      btn.disabled = true; btn.textContent = 'Отправка...';
+      try {
+        await fetch(FB_URL, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'feedback', gameId: 'portal',
+            userId: u.id ? 'max_' + u.id : 'portal_guest',
+            name: u.first_name || 'Гость портала', contact, text
+          })
+        });
+        document.getElementById('fb-text').value = '';
+        fbModal.classList.add('hidden');
+        alert('Спасибо! Сообщение отправлено.');
+      } catch (e) {
+        alert('Не удалось отправить. Попробуйте позже.');
+      } finally {
+        btn.disabled = false; btn.textContent = 'Отправить';
+      }
+    };
   </script>
 </body>
 </html>

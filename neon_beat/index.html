@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <title>Neon Beat</title>
+  <script>
+    (function() {
+      var s = document.createElement('script');
+      s.src = ['https:/', 'st.max.ru', 'js', 'max-web-app.js'].join('/');
+      document.head.appendChild(s);
+    })();
+  </script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="hud">
+    <div class="box">Ур.<span id="lv">1</span> · <span id="sc">0</span> · x<span id="cb">1</span></div>
+    <div id="bar-wrap"><div id="bar-fill"></div><span id="bar-txt">ДО FEVER</span></div>
+    <button id="btn-back">Завершить</button>
+  </div>
+  <canvas id="c"></canvas>
+
+  <div id="modal">
+    <div class="card">
+      <div class="top-row">
+        <h1 id="m-title">Neon Beat</h1>
+        <button class="pill-btn" id="btn-portal">← Портал</button>
+      </div>
+      <p id="m-desc">Тапай в такт, когда кольцо совпадёт с белым кругом! Двойное кольцо требует 2 быстрых тапа.</p>
+      <div class="chart-box">
+        <div class="chart-head"><span>Динамика рекордов</span><b id="best-val">Рекорд: 0</b></div>
+        <svg id="chart-svg" viewBox="0 0 280 64" preserveAspectRatio="none"></svg>
+      </div>
+      <button class="btn" id="btn-play">Играть</button>
+      <button class="btn sec" id="btn-share">⚔ Бросить вызов другу</button>
+      <div class="lb-box" id="lb-list"></div>
+      <button class="btn fb" id="btn-open-fb">💬 Написать разработчику отзыв / идею</button>
+    </div>
+  </div>
+
+  <div id="fb-modal" class="hidden">
+    <div class="card">
+      <h1>Обратная связь</h1>
+      <p>Напишите отзыв, идею или сообщение об ошибке (придёт автору):</p>
+      <textarea id="fb-text" rows="4" maxlength="400" placeholder="Ваш текст..."></textarea>
+      <input id="fb-contact" type="text" maxlength="50" placeholder="Ваш @ник для ответа (необязательно)">
+      <div class="row-2">
+        <button class="btn" id="fb-send">Отправить</button>
+        <button class="btn sec" id="fb-close">Отмена</button>
+      </div>
+    </div>
+  </div>
+
+
+  <script src="fx.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

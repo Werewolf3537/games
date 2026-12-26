@@ -1,0 +1,47 @@
+/* База */
+* { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+html, body { position: fixed; inset: 0; overflow: hidden; background: #0b1120; color: #f8fafc; font-family: system-ui, sans-serif; touch-action: manipulation; }
+canvas { display: block; width: 100%; height: 100%; }
+.hidden { display: none !important; }
+
+/* Верхний HUD и шкала уровня */
+#hud { position: fixed; top: 12px; left: 14px; right: 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; pointer-events: none; z-index: 2; }
+  .box { background: rgba(30, 41, 59, 0.85); border: 1px solid rgba(255,255,255,0.12); padding: 9px 12px; border-radius: 12px; font-weight: 700; font-size: 13px; white-space: nowrap; }
+  #bar-wrap { position: relative; flex: 1; max-width: 240px; height: 34px; background: rgba(30, 41, 59, 0.9); border: 1px solid rgba(56,189,248,0.3); border-radius: 12px; overflow: hidden; }
+    #bar-fill { position: relative; height: 100%; width: 0%; background: #0284c7; overflow: hidden; transition: width 0.2s ease, background 0.3s; }
+    #bar-fill.fever { background: #d97706; }
+    #bar-fill::before, #bar-fill::after {
+      content: ""; position: absolute; inset: 0;
+      background-image: radial-gradient(circle, rgba(255,255,255,0.45) 2px, transparent 3px),
+                        radial-gradient(circle, rgba(255,255,255,0.3) 3.5px, transparent 4.5px);
+      background-size: 38px 24px, 54px 30px; animation: bubbles 3.2s linear infinite;
+    }
+    #bar-fill::after { background-position: 18px 12px, 28px 6px; animation-duration: 4.6s; }
+    #bar-txt { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800; letter-spacing: 0.5px; text-shadow: 0 1px 3px rgba(0,0,0,0.6); }
+  #btn-back { pointer-events: auto; background: #1e293b; border: 1px solid rgba(255,255,255,0.15); color: #fff; padding: 8px 12px; border-radius: 10px; font-weight: 700; cursor: pointer; }
+
+@keyframes bubbles { from { background-position-y: 34px, 34px; } to { background-position-y: -34px, -34px; } }
+
+/* Модальные окна, график и рейтинг */
+#modal, #fb-modal { position: fixed; inset: 0; background: rgba(11, 17, 32, 0.92); display: flex; align-items: center; justify-content: center; padding: 14px; z-index: 5; }
+  .card { width: 100%; max-width: 360px; max-height: 92vh; overflow-y: auto; background: #1e293b; border: 1px solid rgba(255,255,255,0.12); border-radius: 18px; padding: 16px; text-align: center; }
+    .top-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+    .card h1 { font-size: 20px; color: #38bdf8; }
+    .pill-btn { background: #0f172a; border: 1px solid rgba(255,255,255,0.15); color: #cbd5e1; padding: 6px 10px; border-radius: 9px; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .card p { font-size: 12px; color: #94a3b8; margin-bottom: 10px; line-height: 1.4; }
+    .chart-box { background: #0f172a; border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 8px 10px; margin-bottom: 10px; }
+      .chart-head { display: flex; justify-content: space-between; font-size: 11px; color: #94a3b8; margin-bottom: 4px; }
+      .chart-head b { color: #38bdf8; }
+      #chart-svg { width: 100%; height: 56px; display: block; overflow: visible; }
+    .lb-box { background: #0f172a; border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 8px 10px; margin-bottom: 10px; max-height: 130px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+      .lb-row { display: flex; justify-content: space-between; font-size: 12px; color: #cbd5e1; }
+      .lb-row.me { color: #38bdf8; font-weight: 700; }
+    .card textarea, .card input {
+      width: 100%; background: #0f172a; border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 10px; padding: 10px; color: #f8fafc; font-size: 13px; margin-bottom: 8px; resize: none;
+    }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .btn { width: 100%; padding: 11px; border-radius: 12px; border: none; background: #3b82f6; color: #fff; font-weight: 700; font-size: 14px; cursor: pointer; margin-bottom: 8px; }
+    .btn.sec { background: #334155; font-size: 13px; }
+    .btn.fb { background: rgba(15, 23, 42, 0.6); border: 1px dashed rgba(255,255,255,0.2); color: #94a3b8; font-size: 12px; font-weight: 600; margin-bottom: 0; }
+
