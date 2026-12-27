@@ -4,7 +4,7 @@
   const glCvs = document.getElementById('gl-canvas');
   const cvs = document.getElementById('game-canvas'), ctx = cvs.getContext('2d');
   let W = innerWidth, H = innerHeight, lon = 0, lat = 0, aimX = 0, aimY = 0;
-  let isDown = false, px = 0, py = 0, score = 0, combo = 1, timeLeft = CFG.roundTime;
+  let isDown = false, aimPointerId = null, px = 0, py = 0, score = 0, combo = 1, timeLeft = CFG.roundTime;
   let ammo = CFG.maxAmmo, reloading = false, reloadStart = 0, playing = false;
   let viewMode = localStorage.getItem('view_mode') || '3d';
   let lockTarget = null, lockTime = 0, lastFrame = 0, spawnTimer = 0;
@@ -587,29 +587,36 @@
       lockMaxSheet();
       if (e.button === 2 && playing) { triggerReload(); return; }
       if (playing && checkGloryTap(e.clientX, e.clientY)) return;
-      isDown = true; px = e.clientX; py = e.clientY;
-      document.body.style.cursor = 'none';
+      if (!isDown) {
+        isDown = true; aimPointerId = e.pointerId;
+        px = e.clientX; py = e.clientY;
+        document.body.style.cursor = 'none';
+      }
     });
     window.addEventListener('pointermove', e => {
-      if (!isDown) return;
+      if (!isDown || e.pointerId !== aimPointerId) return;
       const dx = e.clientX - px, dy = e.clientY - py;
       px = e.clientX; py = e.clientY;
       if (viewMode === '2d') {
-        // 100% на шкале соответствует прежним 115%
         const s2d = 1.058 * ((save.sens2d || 100) / 100);
         const maxX = W / 2 - 32, maxY = H / 2 - 42;
         aimX = Math.max(-maxX, Math.min(maxX, aimX + dx * s2d));
         aimY = Math.max(-maxY, Math.min(maxY, aimY + dy * s2d));
         return;
       }
-      // 100% на шкале соответствует комфортным 90% от прежней базы
       const baseSens = (innerWidth <= 900 ? 1.44 : 1.15) * 0.9;
       const sens = baseSens * ((save.sens3d || 100) / 100);
       const maxX = W / 2 - 32, maxY = H / 2 - 42;
       aimX = Math.max(-maxX, Math.min(maxX, aimX + dx * sens));
       aimY = Math.max(-maxY, Math.min(maxY, aimY + dy * sens));
     });
-    window.addEventListener('pointerup', () => { isDown = false; document.body.style.cursor = ''; });
+    const endAim = e => {
+      if (e.pointerId === aimPointerId) {
+        isDown = false; aimPointerId = null; document.body.style.cursor = '';
+      }
+    };
+    window.addEventListener('pointerup', endAim);
+    window.addEventListener('pointercancel', endAim);
     window.addEventListener('keydown', e => {
       if ((e.code === 'Space' || e.code === 'KeyR') && playing) triggerReload();
     });
@@ -623,7 +630,7 @@
       }
     };
     $('btn-settings').onclick = () => {
-      playing = false; testMode = false; document.body.style.cursor = '';
+      playing = false; testMode = false; isDown = false; aimPointerId = null; document.body.style.cursor = '';
       $('btn-exit-test')?.classList.add('hidden');
       renderMenu(); $('overlay').classList.remove('hidden');
     };
@@ -631,7 +638,12 @@
       GameSFX.muted = !GameSFX.muted;
       $('btn-sound').textContent = GameSFX.muted ? '🔇' : '🔊';
     };
-    $('ammo-box').onclick = e => { e.stopPropagation(); GameSFX.unlock(); triggerReload(); };
+    const triggerBoxReload = e => {
+      e.preventDefault(); e.stopPropagation();
+      GameSFX.unlock(); triggerReload();
+    };
+    $('ammo-box').addEventListener('pointerdown', triggerBoxReload);
+    $('ammo-box').onclick = triggerBoxReload;
   }
 
   function triggerRage(withTimeBonus = true) {
@@ -951,8 +963,9 @@
     const phase = Math.random() * Math.PI * 2;
     const jukeCd = lvlRank >= 4 ? (4.2 + Math.random() * 1.6) : 99;
 
-    // 4-6 ур.: обычный босс; 7-9 ур.: +Телепорт; 10-12 ур.: +Бастион; 13+ ур.: +Призыватель
-    let bossKind = null, shield = 0, maxShield = 0, abilityCd = 0;
+    // 4-6 ур.: босс; 7+: Телепорт; 10+: Бастион; 13+: Призыватель; 15+: Двойной регламент; 18+: Удалёнщик
+    let bossKind = null, shield = 0, maxShield = 0, armor = 0, maxArmor = 0, abilityCd = 0;
+    const isGhost = !tutMode && !testMode && !isBoss && type === 'normal' && lvlNum >= 18 && Math.random() < 0.22;
     if (isBoss && type === 'normal') {
       const poolKinds = ['normal_boss'];
       if (lvlNum >= 7) poolKinds.push('teleport');
@@ -960,17 +973,23 @@
       if (lvlNum >= 13) poolKinds.push('summoner');
       bossKind = poolKinds[Math.floor(Math.random() * poolKinds.length)];
       if (bossKind === 'normal_boss') {
-        timeBonus = 3 + Math.floor(Math.random() * 2); // +3..4 сек
+        timeBonus = 3 + Math.floor(Math.random() * 2);
       } else if (bossKind === 'teleport') {
-        timeBonus = 4 + Math.floor(Math.random() * 3); // +4..6 сек
+        timeBonus = 4 + Math.floor(Math.random() * 3);
       } else if (bossKind === 'bastion') {
         maxShield = Math.max(15, Math.round(maxHp * 0.65));
         shield = maxShield;
         abilityCd = 6.0;
-        timeBonus = 6 + Math.floor(Math.random() * 3); // +6..8 сек
+        timeBonus = 6 + Math.floor(Math.random() * 3);
       } else if (bossKind === 'summoner') {
         abilityCd = 4.5;
-        timeBonus = 7 + Math.floor(Math.random() * 3); // +7..9 сек
+        timeBonus = 7 + Math.floor(Math.random() * 3);
+      }
+      if (lvlNum >= 15 && Math.random() < 0.45) {
+        if (!maxShield) { maxShield = Math.max(15, Math.round(maxHp * 0.5)); shield = maxShield; }
+        maxArmor = Math.max(15, Math.round(maxHp * 0.55));
+        armor = maxArmor;
+        timeBonus += 3;
       }
     }
 
@@ -984,7 +1003,8 @@
         : (-24 + Math.random() * 48);
       targets.push({
         lon: tLon2d, lat: tLat2d,
-        type, isBoss, bossKind, shield, maxShield, abilityCd, timeBonus, hits: 0, fading: false, spr: sprHolder, hp: maxHp, maxHp, hitFlash: 0, scale: 0.05, size: baseSz,
+        type, isBoss, bossKind, shield, maxShield, armor, maxArmor, isGhost, ghostTimer: Math.random() * 4,
+        abilityCd, timeBonus, hits: 0, fading: false, spr: sprHolder, hp: maxHp, maxHp, hitFlash: 0, scale: 0.05, size: baseSz,
         vLon: (Math.random() < 0.5 ? -1 : 1) * (16 + Math.random() * 14) * spd,
         vLat: (Math.random() - 0.5) * 18 * spd,
         waveAmp, waveFreq, phase, jukeCd, life: (isBoss || type === 'clock') ? 999 : 19.0
@@ -1004,7 +1024,8 @@
       : (-22 + Math.random() * 48);
     const dir = Math.random() < 0.5 ? -1 : 1;
     targets.push({
-      lon: tLon, lat: tLat, type, isBoss, bossKind, shield, maxShield, abilityCd, timeBonus, hits: 0, fading: false, spr: sprHolder, hp: maxHp, maxHp, hitFlash: 0,
+      lon: tLon, lat: tLat, type, isBoss, bossKind, shield, maxShield, armor, maxArmor, isGhost, ghostTimer: Math.random() * 4,
+      abilityCd, timeBonus, hits: 0, fading: false, spr: sprHolder, hp: maxHp, maxHp, hitFlash: 0,
       scale: 0.05, size: baseSz,
       vLon: dir * (19 + Math.random() * 9) * spd, vLat: (Math.random() - 0.5) * 9 * spd,
       waveAmp, waveFreq, phase, jukeCd, life: (isBoss || type === 'clock') ? 999 : 24.0
@@ -1040,7 +1061,21 @@
     }
 
     t.hitFlash = 0.16; t.hits = (t.hits || 0) + 1;
-    if (t.shield > 0) {
+    if (t.armor > 0) {
+      const absorbed = Math.min(t.armor, dmg);
+      t.armor -= absorbed;
+      const rem = dmg - absorbed;
+      if (rem > 0 && t.shield > 0) {
+        const shAbs = Math.min(t.shield, rem);
+        t.shield -= shAbs;
+        if (rem - shAbs > 0) t.hp -= (rem - shAbs);
+      } else if (rem > 0) {
+        t.hp -= rem;
+      }
+      if (t.armor <= 0) {
+        popups.push({ lon: t.lon, lat: t.lat + 6, text: '🔱 РЕГЛАМЕНТ СНЯТ!', col: '#ffbe0b', life: 0.8 });
+      }
+    } else if (t.shield > 0) {
       const absorbed = Math.min(t.shield, dmg);
       t.shield -= absorbed;
       const rem = dmg - absorbed;
@@ -1112,10 +1147,30 @@
 
     const lvlFlat = Math.min(10, getLvlNum() - 1) * 3;
     const effHp = Math.min(25, Math.round(t.maxHp / 10));
-    const twinMult = t.isTwin ? 6 : 1;
+    const twinMult = t.isBoard ? 10 : (t.isTwin ? 6 : 1);
+    const ghostMult = t.isGhost ? 1.5 : 1;
     const basePts = t.type === 'clock'
       ? ((12 + effHp * 3) * (t.isBoss ? 3.6 : 1))
-      : ((10 + effHp * 2.5 + lvlFlat) * (t.isBoss ? 4 : 1) * twinMult);
+      : ((10 + effHp * 2.5 + lvlFlat) * (t.isBoss ? 4 : 1) * twinMult * ghostMult);
+
+    // С 21-го уровня: вирусная волна при разгоне Босса или Отдела снимает щиты и 30% HP соседям
+    if ((t.isBoss || t.isTwin) && getLvlNum() >= 21) {
+      let hitChain = 0;
+      targets.forEach(o => {
+        if (o !== t && o.type === 'normal') {
+          const dL = viewMode === '2d' ? Math.abs(o.lon - t.lon) : Math.abs(diffLon(o.lon, t.lon));
+          if (dL < 22 && Math.abs(o.lat - t.lat) < 22) {
+            o.shield = 0;
+            o.hp = Math.max(1, Math.round(o.hp * 0.7));
+            o.hitFlash = 0.25;
+            hitChain++;
+          }
+        }
+      });
+      if (hitChain > 0) {
+        popups.push({ lon: t.lon, lat: t.lat + 7, text: `⚡ РАССЫЛКА ПО ОТДЕЛУ (${hitChain})!`, col: '#00f5d4', life: 1.0 });
+      }
+    }
     const bonusMult = (1 + (combo - 1) * 0.1 + (rageMode ? 0.25 : 0)) * (berserkTimer > 0 ? 2 : 1);
     const pts = Math.max(5, Math.round(basePts * bonusMult * mult));
     score += pts; combo = Math.min(6, combo + 1);
@@ -1269,9 +1324,7 @@
     const bot = (CFG.maxBot?.botUsername || '').replace(/^@/, '');
     const gid = CFG.maxBot?.gameId || 'office';
     const site = (CFG.siteUrl || '').replace(/\/+$/, '');
-    const link = bot
-      ? 'https://max.ru' + '/' + bot + '?startapp=' + gid + (pts > 0 ? '_beat_' + pts : '')
-      : `${site}/office_rush/index.html` + (pts > 0 ? `?challenge=beat_${pts}` : '');
+    const link = `${site}/?startapp=${gid}` + (pts > 0 ? `_beat_${pts}` : '');
     const tpl = CFG.maxBot?.shareText || 'Я набрал {score} оч. в «{title}»! Попробуй побить мой офисный рекорд:';
     const text = tpl.replace(/\{score\}/g, pts).replace(/\{title\}/g, CFG.gameTitle || 'OFFICE RUSH');
 
@@ -1347,6 +1400,14 @@
         const sz = t.size * t.scale * pr.k;
         if (sz > 2 && pr.x > -sz && pr.x < W + sz) {
           ctx.save();
+          if (t.isGhost && t.ghostHidden) {
+            ctx.globalAlpha = 0.24;
+          }
+          if (t.armor > 0) {
+            ctx.strokeStyle = '#ffbe0b';
+            ctx.lineWidth = 3.5;
+            ctx.beginPath(); ctx.arc(pr.x, pr.y, sz * 0.61, 0, Math.PI * 2); ctx.stroke();
+          }
           if (t.shield > 0) {
             ctx.fillStyle = 'rgba(0, 180, 255, 0.16)';
             ctx.strokeStyle = '#00b4ff';
@@ -1426,7 +1487,7 @@
             }
           }
           ctx.restore();
-          if (!t.staggered && Math.hypot(pr.x - chX, pr.y - chY) < sz * 0.45) hovered = t;
+          if (!t.staggered && !t.ghostHidden && Math.hypot(pr.x - chX, pr.y - chY) < sz * 0.45) hovered = t;
         }
       }
     });
@@ -1684,11 +1745,21 @@
         }
       }
 
-      // Слияние двух простых целей в Двухголового Мутанта (с 12 ур. при серии побед >=2, шанс 1/8)
+      // Мерцание «Удалёнщиков» (с 18-го уровня)
+      targets.forEach(t => {
+        if (t.isGhost) {
+          t.ghostTimer = (t.ghostTimer || 0) + dt;
+          const cycle = t.ghostTimer % 4.5;
+          t.ghostHidden = cycle > 3.0; // 3 сек виден, 1.5 сек «Не в сети»
+        }
+      });
+
+      // Слияние целей (12+ ур.: Отдел x3; 25+ ур.: Совет Директоров x5)
       if (!tutMode && !testMode && getLvlNum() >= 12 && (save.winStreak || 0) >= 2 && spriteBank.twins) {
         for (let i = targets.length - 1; i >= 1; i--) {
           const a = targets[i];
-          if (a.type !== 'normal' || a.isBoss || a.isTwin || a.fading || a.scale < 0.7) continue;
+          const canBeBoard = getLvlNum() >= 25 && a.isTwin && !a.isBoard;
+          if (a.type !== 'normal' || a.isBoss || (a.isTwin && !canBeBoard) || a.fading || a.scale < 0.7) continue;
           for (let j = i - 1; j >= 0; j--) {
             const b = targets[j];
             if (b.type !== 'normal' || b.isBoss || b.isTwin || b.fading || b.scale < 0.7) continue;
@@ -1696,18 +1767,20 @@
             if (dLon < 4.5 && Math.abs(a.lat - b.lat) < 4.5 && !a.mergeChecked) {
               a.mergeChecked = true;
               if (Math.random() < 0.125) {
-                const twinHp = Math.max(3, (a.maxHp + b.maxHp) * 3);
+                const multM = canBeBoard ? 2 : 3;
+                const twinHp = Math.max(3, (a.maxHp + b.maxHp) * multM);
                 const twinSh = Math.max(2, Math.round(twinHp / 1.5));
                 a.isTwin = true;
+                if (canBeBoard) { a.isBoard = true; a.timeBonus = 16; }
                 a.spr = spriteBank.twins[0];
                 a.maxHp = twinHp; a.hp = twinHp;
                 a.maxShield = twinSh; a.shield = twinSh;
-                a.size *= 1.32;
+                a.size *= canBeBoard ? 1.18 : 1.32;
                 a.vLon *= 0.5; a.vLat *= 0.5;
-                a.life = 28;
+                a.life = 30;
                 targets.splice(j, 1);
                 i--;
-                popups.push({ lon: a.lon, lat: a.lat, text: '📋 ОБЩИЙ ОТЧЁТ x3!', col: '#c77dff', life: 1.0 });
+                popups.push({ lon: a.lon, lat: a.lat, text: canBeBoard ? '👑 СОВЕТ ДИРЕКТОРОВ x5!' : '📋 ОБЩИЙ ОТЧЁТ x3!', col: canBeBoard ? '#ffbe0b' : '#c77dff', life: 1.15 });
                 break;
               }
             }
