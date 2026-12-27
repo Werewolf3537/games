@@ -1,14 +1,15 @@
 (() => {
   const cvs = document.getElementById('c'), ctx = cvs.getContext('2d');
   const LB_URL = ['https:/', 'functions.yandexcloud.net', 'd4e8ct9do3ofenu2cg1p'].join('/');
-  const BOT = 'se1000009182_1_bot';
   const cols = ['#38bdf8', '#f59e0b', '#ec4899', '#10b981', '#a855f7'];
-  const SHAPES = ['triangle', 'circle', 'diamond', 'hex', 'rect', 'square'];
 
-  let W = 0, H = 0, playing = false, score = 0, combo = 1, rings = [], lvl = 1, hitsInLvl = 0, feverT = 0;
-  let tLast = 0, spawnCd = 0, msg = '', msgCol = '#38bdf8', msgT = 0, hintT = 0, skill = 1.0, streak = 0;
-  let cx = 0, cy = 0, tx = 0, ty = 0, pulseT = 0, aimShape = 0, shapeTimer = 0, shapeLocked = false;
-
+  let W = 0, H = 0, playing = false, score = 0, combo = 1, rings = [], lvl = 1, hitsInLvl = 0;
+  let tLast = 0, spawnCd = 0, msg = '', msgCol = '#38bdf8', msgT = 0, skill = 1.0, streak = 0;
+  let cx = 0, cy = 0, tx = 0, ty = 0;
+  let lvlPauseT = 0, introQueue = [], shockT = 0, activeMode = 1;
+  let tutState = { lvl1Hits: 0, seenDbl: false, seenFast: false, seenTrap: false, zapHits: 0, swipeHits: 0 };
+  const swipeDirs = ['up', 'down', 'left', 'right'];
+  let ptrDown = null;
 
   const wa = window.WebApp;
   function lockSheet() {
@@ -20,6 +21,7 @@
     if (trap && trap.scrollTop < 1) trap.scrollTop = 2;
   }
   lockSheet();
+
   let save = Object.assign({
     uid: 'nb_' + Math.random().toString(36).slice(2, 9),
     name: 'Игрок_' + Math.floor(100 + Math.random() * 899),
@@ -50,11 +52,10 @@
 
   function getPlayBounds() {
     const mob = W <= 768;
-    const minX = mob ? W * 0.15 : W * 0.24;
+    const minX = mob ? W * 0.16 : W * 0.24;
     const maxX = W - minX;
-    // Смартфон: 25%..60% от низа (40%..75% сверху); ПК: 35%..72% сверху
     const minY = mob ? H * 0.40 : H * 0.35;
-    const maxY = mob ? H * 0.75 : H * 0.72;
+    const maxY = mob ? H * 0.74 : H * 0.72;
     return { minX, maxX, minY, maxY };
   }
 
@@ -78,72 +79,108 @@
   function adapt(good, perf) {
     if (good) {
       streak = Math.max(1, streak + 1);
-      skill = Math.min(1.28, skill + (perf ? 0.012 : 0.006));
+      // Повышение скорости происходит только на переходе уровней; внутри уровня лишь мягко возвращаем сниженный темп к норме
+      if (skill < 1.0) skill = Math.min(1.0, skill + (perf ? 0.025 : 0.015));
     } else {
       streak = Math.min(-1, streak - 1);
       const drop = streak <= -2 ? 0.09 : 0.05;
-      skill = Math.max(0.72, skill - drop);
+      skill = Math.max(0.68, skill - drop);
     }
   }
 
-  function showMsg(txt, col = '#38bdf8') { msg = txt; msgCol = col; msgT = 0.65; }
+  function showMsg(txt, col = '#38bdf8') { msg = txt; msgCol = col; msgT = 0.75; }
 
-  const isShapeMode = () => lvl >= 7 && lvl <= 10;
+  function getLvlGoal() { return lvl <= 5 ? 16 : 24; }
 
-  function traceShape(sh, x, y, r) {
-    ctx.beginPath();
-    if (sh === 'circle') { ctx.arc(x, y, r, 0, 6.28); return; }
-    if (sh === 'square') { const s = r * 0.85; ctx.rect(x - s, y - s, s * 2, s * 2); return; }
-    if (sh === 'rect') { ctx.rect(x - r * 1.15, y - r * 0.62, r * 2.3, r * 1.24); return; }
-    if (sh === 'diamond') {
-      ctx.moveTo(x, y - r * 1.15); ctx.lineTo(x + r * 0.9, y);
-      ctx.lineTo(x, y + r * 1.15); ctx.lineTo(x - r * 0.9, y); ctx.closePath(); return;
-    }
-    const sides = sh === 'triangle' ? 3 : 6;
-    const rot = sh === 'triangle' ? -Math.PI / 2 : 0;
-    for (let i = 0; i < sides; i++) {
-      const a = rot + (i / sides) * 6.28;
-      i ? ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r) : ctx.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
-    }
-    ctx.closePath();
-  }
 
-  function spawnRing() {
-    const startR = Math.max(W, H) * 0.46;
-    const targetR = Math.max(34, Math.min(W, H) * 0.105);
-    if (isShapeMode()) {
-      // Скорость на 7 ур. падает до начальной и растёт на 3%/ур., но не быстрее 2 кругов перебора (12с)
-      const mult = Math.pow(1.03, lvl - 7);
-      const maxSpdFor2Cycles = (startR - targetR) / (12.0 / mult);
-      const spd = Math.min(65 * mult, maxSpdFor2Cycles);
-      shapeLocked = false;
-      rings.push({
-        r: startR, spd, col: cols[Math.floor(Math.random() * cols.length)],
-        hits: 1, shape: SHAPES[Math.floor(Math.random() * SHAPES.length)]
-      });
-      return;
-    }
-    const effLvl = lvl >= 11 ? (1 + (lvl - 11) * 0.5) : lvl;
-    const lvlSpd = 65 * Math.pow(1.03, effLvl - 1);
-    const baseSpd = lvlSpd * (lvl >= 11 ? 0.92 : skill) * (feverT > 0 ? 1.08 : 1);
-    const dblChance = Math.min(0.4, Math.max(0, (effLvl - 1) * 0.04));
-    const roll = Math.random();
-    if (feverT <= 0 && lvl >= 3 && lvl < 11 && roll < 0.12) {
-      rings.push({ r: startR, spd: baseSpd * 0.94, col: '#ef4444', hits: 1, trap: true });
-    } else if (roll < 0.12 + dblChance) {
-      rings.push({ r: startR, spd: baseSpd * 0.88, col: '#f59e0b', hits: 2 });
-    } else if (lvl >= 2 && roll < 0.28 + dblChance) {
-      rings.push({ r: startR, spd: baseSpd * 1.15, col: '#ec4899', hits: 1, fast: true });
-    } else {
-      rings.push({ r: startR, spd: baseSpd, col: cols[Math.floor(Math.random() * cols.length)], hits: 1 });
-    }
+  function getRingSpeed(mult = 1) {
+    let lvlFactor = 1.0;
+    if (lvl > 5 && lvl <= 20) lvlFactor = Math.pow(1.07, lvl - 5);
+    else if (lvl >= 21) lvlFactor = 1.40 * Math.pow(1.05, lvl - 21); // сброс до ~157 px/с на 21 ур., далее +5%
+    return 112 * lvlFactor * skill * mult;
   }
 
   function getHitWin() {
-    if (isShapeMode()) return Math.max(54, Math.round(115 * Math.pow(0.96, lvl - 7)));
-    const effLvl = lvl >= 11 ? (1 + (lvl - 11) * 0.5) : lvl;
-    const base = 132 * Math.pow(0.95, effLvl - 1);
-    return Math.max(46, Math.round(base / Math.sqrt(lvl >= 11 ? 0.9 : skill)));
+    let lvlFactor = 1.0;
+    if (lvl > 5 && lvl <= 20) lvlFactor = Math.pow(0.975, lvl - 5);
+    else if (lvl >= 21) lvlFactor = Math.pow(0.98, lvl - 21); // возврат комфортного окна ±128px на 21 ур.
+    return Math.max(56, Math.round(128 * lvlFactor));
+  }
+
+  function isRingZapping(r) {
+    return Boolean(r.hasZap && r.r > r.zapOffR);
+  }
+
+  function spawnRing() {
+    const targetR = Math.max(34, Math.min(W, H) * 0.105);
+    const startR = Math.max(targetR + 135, Math.max(W, H) * 0.24);
+    if (rings.some(existing => Math.abs(existing.r - startR) < 60)) return;
+
+    const mode = lvl <= 5 ? lvl : activeMode;
+    let ring = {
+      r: startR,
+      spd: getRingSpeed(1),
+      col: cols[Math.floor(Math.random() * cols.length)],
+      hits: 1,
+      trap: false,
+      fast: false,
+      hasZap: false,
+      zapPhase: 0.55 + Math.random() * 0.6 // стартует с паузы, чтобы игрок увидел цикл
+    };
+
+    if (mode === 1) {
+      // Уровень 1: обычные кольца
+    } else if (mode === 2) {
+      // Уровень 2: знакомство с двойными кольцами
+      if (!tutState.seenDbl || Math.random() < 0.55) {
+        ring.hits = 2;
+        ring.col = '#f59e0b';
+        ring.spd = getRingSpeed(0.88);
+        if (!tutState.seenDbl) { tutState.seenDbl = true; ring.hintTag = 'dbl'; }
+      }
+    } else if (mode === 3) {
+      // Уровень 3: знакомство с быстрыми кольцами
+      if (!tutState.seenFast || Math.random() < 0.5) {
+        ring.fast = true;
+        ring.col = '#ec4899';
+        ring.spd = getRingSpeed(1.16);
+        if (!tutState.seenFast) { tutState.seenFast = true; ring.hintTag = 'fast'; }
+      }
+    } else if (mode === 4) {
+      // Уровень 4: ловушки (только если рядом в радиусе 155px нет обычного кольца, чтобы не путать игрока)
+      const safeForTrap = !rings.some(x => !x.trap && Math.abs(x.r - startR) < 155);
+      if (safeForTrap && (!tutState.seenTrap || Math.random() < 0.32)) {
+        ring.trap = true;
+        ring.col = '#ef4444';
+        ring.spd = getRingSpeed(0.92);
+        if (!tutState.seenTrap) { tutState.seenTrap = true; ring.hintTag = 'trap'; }
+      } else if (Math.random() < 0.25) {
+        ring.hits = 2; ring.col = '#f59e0b'; ring.spd = getRingSpeed(0.88);
+      }
+    } else if (mode === 5) {
+      const zapProb = (lvl === 5 && tutState.zapHits < 3) ? 0.65 : 0.25;
+      if (Math.random() < zapProb) {
+        const baseWin = getHitWin();
+        const wideWin = baseWin * 2;
+        const sector = Math.floor(Math.random() * 4); // 0..3 из 5 секторов (исключая самый ближний к цели)
+        const step = wideWin / 5;
+        ring.hasZap = true;
+        ring.winMult = 2;
+        ring.zapOffR = targetR + wideWin - sector * step;
+        ring.col = '#fde047';
+      } else if (lvl > 5 && Math.random() < 0.3) {
+        ring.hits = 2; ring.col = '#f59e0b'; ring.spd = getRingSpeed(0.88);
+      }
+    }
+
+    if (lvl >= 21 && !ring.trap && ring.hits === 1) {
+      if (lvl === 21 || Math.random() < 0.55) {
+        ring.swipeDir = swipeDirs[Math.floor(Math.random() * swipeDirs.length)];
+        ring.col = cols[Math.floor(Math.random() * cols.length)];
+      }
+    }
+
+    rings.push(ring);
   }
 
   function hexRgba(hex, a) {
@@ -166,110 +203,185 @@
     ctx.fillStyle = g;
     ctx.beginPath(); ctx.arc(cx, cy, outer, 0, 6.28); ctx.arc(cx, cy, inner, 0, 6.28, true); ctx.fill();
 
-    const sh = r.shape || 'circle';
     ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5;
     if (r.fast) ctx.setLineDash([14, 10]);
-    traceShape(sh, cx, cy, rad); ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, cy, rad, 0, 6.28); ctx.stroke();
 
     ctx.strokeStyle = r.col; ctx.lineWidth = r.hits > 1 ? 6 : 4.5;
-    traceShape(sh, cx, cy, rad); ctx.stroke();
-    if (r.hits > 1) { traceShape(sh, cx, cy, rad + 11); ctx.stroke(); }
-    if (r.trap) { ctx.setLineDash([5, 6]); traceShape(sh, cx, cy, Math.max(1, rad - 8)); ctx.stroke(); }
+    ctx.beginPath(); ctx.arc(cx, cy, rad, 0, 6.28); ctx.stroke();
+    if (r.hits > 1) { ctx.beginPath(); ctx.arc(cx, cy, rad + 11, 0, 6.28); ctx.stroke(); }
+    if (r.trap) { ctx.setLineDash([5, 6]); ctx.beginPath(); ctx.arc(cx, cy, Math.max(1, rad - 8), 0, 6.28); ctx.stroke(); }
     ctx.restore();
+  }
+
+  function buildLevelIntro(targetLvl) {
+    const q = [];
+    if (targetLvl === 6) {
+      q.push({ text: 'ПОГНАЛИ!!!', col: '#ffffff', size: 42, t: 2.0, maxT: 2.0, burst: true, sway: true });
+      q.push({ text: 'ВСЕ РЕЖИМЫ · ТЕМП +7%', col: '#38bdf8', size: 24, t: 1.8, maxT: 1.8, burst: false });
+    } else {
+      q.push({ text: 'УРОВЕНЬ ' + targetLvl, col: '#ffffff', size: 42, t: 2.0, maxT: 2.0, burst: true, sway: true });
+      const topics = {
+        1: 'БАЗОВЫЙ РИТМ',
+        2: 'ДВОЙНЫЕ КОЛЬЦА',
+        3: 'БЫСТРЫЕ КОЛЬЦА',
+        4: 'КОЛЬЦА-ЛОВУШКИ',
+        5: 'ЭЛЕКТРИЧЕСКИЙ РАЗРЯД',
+        21: 'РЕЖИМ СВАЙПОВ!'
+      };
+      if (topics[targetLvl]) {
+        q.push({ text: topics[targetLvl], col: '#38bdf8', size: 28, t: 2.0, maxT: 2.0, burst: false });
+      }
+    }
+    q.push({ text: 'ПРИГОТОВЬСЯ!', col: '#fde047', size: 34, t: 2.0, maxT: 2.0, burst: false, sway: true });
+    return q;
+  }
+
+  function triggerLevelTransition(nextLvl) {
+    rings.forEach(r => BeatFX.spawnHit(cx, cy, Math.max(24, r.r), r.col, true));
+    rings = [];
+    lvl = nextLvl;
+    hitsInLvl = 0;
+    spawnCd = 0.25;
+
+    if (lvl <= 5) activeMode = lvl;
+    else if (lvl === 21) { activeMode = 1; tutState.swipeHits = 0; }
+    else activeMode = 1 + Math.floor(Math.random() * 5);
+
+    introQueue = buildLevelIntro(lvl);
+    lvlPauseT = introQueue.reduce((sum, step) => sum + step.t, 0);
+
+    BeatFX.beep(523.3, 0.16);
+    setTimeout(() => BeatFX.beep(659.2, 0.2), 110);
+    updateHud();
   }
 
   function start() {
     lockSheet();
-    score = 0; combo = 1; lvl = 1; hitsInLvl = 0; feverT = 0; rings = [];
-    BeatFX.fx = []; BeatFX.waves = []; spawnCd = 0.35; skill = 1.0; streak = 0; msgT = 0; hintT = 4.5;
-    pulseT = 0; aimShape = 0; shapeTimer = 0; shapeLocked = false;
+    score = 0; combo = 1; lvl = 1; activeMode = 1; hitsInLvl = 0; rings = [];
+    BeatFX.fx = []; BeatFX.waves = []; spawnCd = 0.25; skill = 1.0; streak = 0; msgT = 0;
+    shockT = 0;
+    tutState = { lvl1Hits: 0, seenDbl: false, seenFast: false, seenTrap: false, zapHits: 0, swipeHits: 0 };
+    introQueue = buildLevelIntro(1);
+    lvlPauseT = introQueue.reduce((sum, step) => sum + step.t, 0);
+
     const b = getPlayBounds();
     cx = W / 2; cy = (b.minY + b.maxY) / 2; pickTargetPos(); playing = true;
     document.getElementById('modal').classList.add('hidden');
     updateHud(); BeatFX.beep(440, 0.1);
   }
 
+  let lastHudKey = '';
   function updateHud() {
+    const goal = getLvlGoal();
+    const key = `${lvl}_${score}_${combo}_${hitsInLvl}_${goal}`;
+    if (key === lastHudKey) return;
+    lastHudKey = key;
     document.getElementById('lv').textContent = lvl;
     document.getElementById('sc').textContent = score;
     document.getElementById('cb').textContent = combo;
-    const goal = isShapeMode() ? 6 : 12;
-    const pct = feverT > 0 ? Math.round((feverT / 6) * 100) : Math.round((hitsInLvl / goal) * 100);
+    const pct = Math.round((hitsInLvl / goal) * 100);
     const fill = document.getElementById('bar-fill');
     fill.style.width = pct + '%';
-    fill.classList.toggle('fever', feverT > 0);
-    document.getElementById('bar-txt').textContent = feverT > 0 ? '🔥 FEVER x2' : ('УР.' + lvl + ' · ' + hitsInLvl + '/' + goal);
+    fill.classList.toggle('fever', lvl >= 6);
+    document.getElementById('bar-txt').textContent = 'УР.' + lvl + ' · ' + hitsInLvl + '/' + goal;
   }
 
-  function tap() {
-    if (!playing || !rings.length) return;
+  function tap(swipeDir = null) {
+    if (!playing || lvlPauseT > 0 || !rings.length) return;
     const targetR = Math.max(34, Math.min(W, H) * 0.105);
-    const curSh = isShapeMode() ? SHAPES[aimShape] : 'circle';
 
-    if (isShapeMode()) {
-      const f = rings[0];
-      if (!shapeLocked) {
-        if (curSh === f.shape) {
-          shapeLocked = true;
-          f.spd = Math.max(f.spd, 65 * Math.pow(1.03, 3));
-          BeatFX.playNote();
-          BeatFX.spawnHit(cx, cy, targetR, f.col, false);
-          showMsg('ФОРМА ПОЙМАНА! ЖДИ ОРЕОЛ', f.col);
-        } else {
-          showMsg('НЕ ТА ФОРМА!', '#ef4444'); BeatFX.beep(150, 0.15);
-        }
-        return;
-      }
-    }
+    const baseWin = getHitWin();
+    let best = null, minD = 9999, bestWin = baseWin;
+    rings.forEach(r => {
+      const d = Math.abs(r.r - targetR);
+      if (d < minD) { minD = d; best = r; bestWin = baseWin * (r.winMult || 1); }
+    });
 
-    let best = null, minD = 9999;
-    rings.forEach(r => { const d = Math.abs(r.r - targetR); if (d < minD) { minD = d; best = r; } });
-    const win = getHitWin();
-
-    if (best && minD <= win) {
+    if (best && minD <= bestWin) {
       if (best.trap) {
+        if (best.hintTag === 'trap') tutState.seenTrap = false;
         rings.splice(rings.indexOf(best), 1);
-        combo = 1; hitsInLvl = Math.max(0, hitsInLvl - 2); adapt(false, false);
-        showMsg('ЛОВУШКА! НЕ ТАПАЙ!', '#ef4444'); BeatFX.beep(120, 0.25); updateHud();
+        combo = 1; score = Math.max(0, score - 25); hitsInLvl = Math.max(0, hitsInLvl - 1);
+        adapt(false, false);
+        showMsg('ЛОВУШКА! -25 ОЧ.', '#ef4444'); BeatFX.beep(120, 0.25, 'sawtooth'); updateHud();
         return;
       }
-      const acc = Math.max(0, 1 - minD / win);
+
+      if (isRingZapping(best)) {
+        rings.splice(rings.indexOf(best), 1);
+        combo = 1; score = Math.max(0, score - 25); shockT = 1.6;
+        adapt(false, false);
+        BeatFX.spawnCrumble(cx, cy, targetR, '#fde047');
+        showMsg('УДАР ТОКОМ! -25 ОЧ.', '#fde047'); BeatFX.shockSound(); updateHud();
+        return;
+      }
+
+      // Проверка свайпа для колец со стрелкой (21+ ур.)
+      if (best.swipeDir) {
+        if (!swipeDir) {
+          BeatFX.spawnCrumble(cx, cy, Math.max(20, best.r), best.col);
+          rings.splice(rings.indexOf(best), 1);
+          combo = 1; hitsInLvl = Math.max(0, hitsInLvl - 1); adapt(false, false);
+          showMsg('НУЖЕН СВАЙП!', '#ef4444'); BeatFX.beep(140, 0.18); updateHud();
+          return;
+        }
+        if (swipeDir !== best.swipeDir) {
+          BeatFX.spawnCrumble(cx, cy, Math.max(20, best.r), best.col);
+          rings.splice(rings.indexOf(best), 1);
+          combo = 1; hitsInLvl = Math.max(0, hitsInLvl - 1); adapt(false, false);
+          showMsg('НЕ В ТУ СТОРОНУ!', '#ef4444'); BeatFX.beep(140, 0.18); updateHud();
+          return;
+        }
+      }
+
+      const acc = Math.max(0, 1 - minD / bestWin);
       const perf = acc >= 0.72;
       BeatFX.playNote();
+
+      if (lvl === 21 && best.swipeDir && tutState.swipeHits < 3) {
+        tutState.swipeHits++;
+        BeatFX.spawnTextBurst(cx, cy - targetR - 36, best.col);
+      }
+
+      if ((lvl === 1 && tutState.lvl1Hits < 3) || best.hintTag || (lvl === 5 && best.hasZap && tutState.zapHits < 3)) {
+        if (lvl === 1 && tutState.lvl1Hits < 3) tutState.lvl1Hits++;
+        if (lvl === 5 && best.hasZap && tutState.zapHits < 3) tutState.zapHits++;
+        BeatFX.spawnTextBurst(cx, cy - targetR - 36, '#fde047');
+      }
+
       if (best.hits > 1) {
         best.hits--; best.r += 18;
         BeatFX.spawnHit(cx, cy, targetR, '#f59e0b', false);
         showMsg('ЕЩЁ РАЗ! (x2)', '#f59e0b');
         return;
       }
-      const mult = feverT > 0 ? 2 : 1;
-      const pts = Math.round((10 + Math.round(acc * 22)) * combo * mult * (isShapeMode() ? 1.5 : 1));
+
+      const pts = Math.round((10 + Math.round(acc * 22)) * combo);
       score += pts; combo = Math.min(8, combo + 1); adapt(true, perf);
-      const goal = isShapeMode() ? 6 : 12;
-      if (feverT <= 0) {
-        hitsInLvl++;
-        if (hitsInLvl >= goal) {
-          hitsInLvl = 0; feverT = isShapeMode() ? 0 : 6.0; lvl++;
-          const note = lvl === 7 ? ' · НОВЫЙ РЕЖИМ ФОРМ!' : (lvl === 11 ? ' · СПОКОЙНЫЙ ПОТОК!' : '');
-          showMsg('УРОВЕНЬ ' + lvl + note, '#f59e0b');
-        } else showMsg((perf ? 'ИДЕАЛЬНО! +' : 'ТОЧНО +') + pts, best.col);
-      } else showMsg('FEVER +' + pts, '#f59e0b');
+      hitsInLvl++;
       BeatFX.spawnHit(cx, cy, targetR, best.col, perf);
       rings.splice(rings.indexOf(best), 1);
-      shapeLocked = false;
-      updateHud();
+
+      if (hitsInLvl >= getLvlGoal()) {
+        triggerLevelTransition(lvl + 1);
+      } else {
+        showMsg((perf ? 'ИДЕАЛЬНО! +' : 'ТОЧНО +') + pts, best.col);
+        updateHud();
+      }
     } else {
       if (best) {
+        if (best.hintTag === 'dbl') tutState.seenDbl = false;
+        if (best.hintTag === 'fast') tutState.seenFast = false;
         BeatFX.spawnCrumble(cx, cy, Math.max(20, best.r), best.col);
         rings.splice(rings.indexOf(best), 1);
-        shapeLocked = false;
       }
       combo = 1; hitsInLvl = Math.max(0, hitsInLvl - 1); adapt(false, false);
       showMsg('МИМО!', '#ef4444'); BeatFX.beep(150, 0.18); updateHud();
     }
   }
 
-  function drawAim(targetR, win) {
+  function drawAim(targetR, win, zappingNow) {
     let near = null, minD = 9999;
     rings.forEach(r => {
       if (r.trap) return;
@@ -278,30 +390,67 @@
     });
     const maxDist = Math.max(W, H) * 0.4;
     const prox = near ? Math.max(0, Math.min(1, 1 - Math.abs(minD) / maxDist)) : 0;
-    const haloCol = near ? near.col : '#38bdf8';
-    const curSh = isShapeMode() ? SHAPES[aimShape] : 'circle';
+    const haloCol = zappingNow ? '#fde047' : (near ? near.col : '#38bdf8');
 
     ctx.save();
-    if (prox > 0.03) {
-      const hRad = targetR + 12 + prox * 54;
-      const inRad = Math.max(1, targetR - 18 * prox);
+    if (prox > 0.03 || zappingNow) {
+      const p = zappingNow ? 0.9 : prox;
+      const hRad = targetR + 12 + p * 54;
+      const inRad = Math.max(1, targetR - 18 * p);
       const g = ctx.createRadialGradient(cx, cy, inRad, cx, cy, hRad);
       g.addColorStop(0, hexRgba(haloCol, 0));
-      g.addColorStop(0.32, hexRgba('#ffffff', 0.25 * prox));
-      g.addColorStop(0.62, hexRgba(haloCol, 0.45 * prox));
+      g.addColorStop(0.32, hexRgba('#ffffff', 0.25 * p));
+      g.addColorStop(0.62, hexRgba(haloCol, 0.48 * p));
       g.addColorStop(1, hexRgba(haloCol, 0));
       ctx.globalCompositeOperation = 'lighter';
       ctx.fillStyle = g;
       ctx.beginPath(); ctx.arc(cx, cy, hRad, 0, 6.28); ctx.fill();
     }
-    ctx.strokeStyle = shapeLocked ? '#10b981' : '#ffffff';
+    ctx.strokeStyle = zappingNow ? '#fde047' : '#ffffff';
     ctx.lineWidth = 3.5 + prox * 4.5;
-    traceShape(curSh, cx, cy, targetR); ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, cy, targetR, 0, 6.28); ctx.stroke();
     ctx.restore();
+
+    const f = rings.at(0);
+    if (playing && f && f.swipeDir && f.r <= targetR + win * 1.45 && f.r >= targetR - win) {
+      const fade = Math.min(1, (targetR + win * 1.45 - f.r) / (win * 0.45));
+      BeatFX.drawSwipeArrow(ctx, cx, cy, targetR, f.swipeDir, f.col, fade);
+    }
   }
 
+  function getActiveTutorialHint(targetR, win) {
+    if (lvlPauseT > 0 || (lvl > 5 && lvl !== 21) || !rings.length) return null;
+    const f = rings.at(0);
+    if (f.r < targetR - win) return null; // кольцо уже прошло через прицел — сразу гасим подсказку
 
+    if (lvl === 21 && tutState.swipeHits < 3) {
+      const showArrow = f.swipeDir && f.r <= targetR + win * 1.45;
+      return showArrow ? { text: 'СВАЙПАЙ ПО СТРЕЛКЕ!', col: '#10b981', sway: false } : null;
+    }
+    const inZone = Math.abs(f.r - targetR) <= win;
 
+    if (lvl === 1 && tutState.lvl1Hits < 3) {
+      return inZone ? { text: 'ТАПАЙ!', col: '#10b981', sway: false } : null;
+    }
+    if (f.hintTag === 'dbl') {
+      return inZone ? { text: 'ТАПАЙ 2 РАЗА!', col: '#10b981', sway: false } : null;
+    }
+    if (f.hintTag === 'fast') {
+      return inZone ? { text: 'ТАПАЙ!', col: '#10b981', sway: false } : null;
+    }
+    if (f.hintTag === 'trap') {
+      // Горит только пока ловушка идёт по внешнему ореолу до белой грани прицела (f.r > targetR)
+      return (f.r <= targetR + win && f.r > targetR)
+        ? { text: 'НЕ ТАПАЙ!', col: '#ef4444', sway: false }
+        : null;
+    }
+    if (lvl === 5 && tutState.zapHits < 3 && f.hasZap) {
+      return isRingZapping(f)
+        ? { text: 'ОСТОРОЖНО ТОК!', col: '#fde047', sway: true }
+        : { text: 'ТОК СНЯТ — ТАПАЙ!', col: '#10b981', sway: false };
+    }
+    return null;
+  }
 
   function renderChartAndLb() {
     const bLvl = Math.max(1, save.bestLvl || 1);
@@ -353,39 +502,65 @@
       saveState();
       syncLb(score);
     }
-    document.getElementById('m-title').textContent = 'Итог забега';
-    document.getElementById('m-desc').textContent = 'Уровень: ' + lvl + ' · Набрано: ' + score + ' оч.';
+    document.getElementById('m-title').textContent = 'Ур. ' + lvl + ' · ' + score + ' оч.';
     document.getElementById('btn-play').textContent = 'Играть снова';
     document.getElementById('modal').classList.remove('hidden');
     renderChartAndLb();
   }
 
-
   let touchStartY = 0;
   document.addEventListener('touchstart', e => {
-    touchStartY = e.touches[0]?.clientY || 0;
+    touchStartY = e.touches.item(0)?.clientY || 0;
     lockSheet();
   }, { passive: true });
   document.addEventListener('touchmove', e => {
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
     const card = e.target.closest('.card');
     if (!card) { e.preventDefault(); return; }
-    const dy = (e.touches[0]?.clientY || 0) - touchStartY;
+    const dy = (e.touches.item(0)?.clientY || 0) - touchStartY;
     const atTop = card.scrollTop <= 0 && dy > 0;
     const atBottom = card.scrollTop + card.clientHeight >= card.scrollHeight - 1 && dy < 0;
     if (atTop || atBottom) e.preventDefault();
   }, { passive: false });
   cvs.addEventListener('touchstart', e => { e.preventDefault(); lockSheet(); }, { passive: false });
-  cvs.addEventListener('pointerdown', e => { e.preventDefault(); lockSheet(); tap(); });
+  cvs.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    lockSheet();
+    ptrDown = { x: e.clientX, y: e.clientY, swiped: false };
+  });
+  cvs.addEventListener('pointermove', e => {
+    if (!ptrDown || ptrDown.swiped || !playing) return;
+    const dx = e.clientX - ptrDown.x;
+    const dy = e.clientY - ptrDown.y;
+    if (Math.hypot(dx, dy) >= 24) {
+      ptrDown.swiped = true;
+      const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+      tap(dir);
+    }
+  });
+  cvs.addEventListener('pointerup', e => {
+    if (!ptrDown) return;
+    const wasSwiped = ptrDown.swiped;
+    ptrDown = null;
+    if (!wasSwiped) tap(null);
+  });
   document.getElementById('btn-play').onclick = start;
   document.getElementById('btn-back').onclick = finishRun;
   document.getElementById('btn-portal').onclick = () => { location.href = '../index.html'; };
+
   document.getElementById('btn-share').onclick = () => {
     const val = Math.max(score, save.best);
-    const link = 'https://max.ru' + '/' + BOT + '?startapp=neonbeat_beat_' + val;
+    const site = ['https:/', 'games.wolf-studio.ru'].join('/');
+    const isMax = Boolean(wa?.initData);
+    const param = 'max_neonbeat' + (val > 0 ? '_beat_' + val : '');
+    const link = isMax ? (site + '/?to=' + param) : (site + '/');
     const text = 'Мой рекорд в Neon Beat — ' + val + ' оч.! Попробуй побить:';
     if (wa?.shareMaxContent) wa.shareMaxContent({ text, link });
-    else navigator.clipboard?.writeText(text + ' ' + link);
+    else if (navigator.share) navigator.share({ title: 'Neon Beat', text, url: link }).catch(() => {});
+    else {
+      navigator.clipboard?.writeText(text + ' ' + link);
+      alert('Ссылка-вызов скопирована в буфер обмена!');
+    }
   };
 
   const fbModal = document.getElementById('fb-modal');
@@ -422,6 +597,7 @@
       renderChartAndLb();
       syncLb(0);
     };
+
   }
   renderChartAndLb();
   syncLb(0);
@@ -431,65 +607,107 @@
     else if (++mxPoll >= 16) clearInterval(mxTmr);
   }, 250);
 
-
   function loop(now) {
     requestAnimationFrame(loop);
+    if (document.hidden) { tLast = now; return; }
     const dt = Math.min(0.05, (now - tLast) / 1000 || 0.016); tLast = now;
-    const baseR = Math.max(34, Math.min(W, H) * 0.105);
-    // На 5-м уровне прицел пульсирует: уменьшается на 30% и обратно с циклом 1.5с
-    if (playing && lvl === 5) pulseT += dt;
-    else pulseT = 0;
-    const pulseMult = (lvl === 5) ? (0.85 + 0.15 * Math.cos((pulseT / 1.5) * 6.283)) : 1;
-    const targetR = baseR * pulseMult;
+    const targetR = Math.max(34, Math.min(W, H) * 0.105);
+
+    ctx.save();
+    if (shockT > 0) {
+      shockT = Math.max(0, shockT - dt);
+      const amp = shockT * 14;
+      ctx.translate((Math.random() - 0.5) * amp, (Math.random() - 0.5) * amp);
+    }
 
     if (playing) {
-      if (isShapeMode() && !shapeLocked) {
-        shapeTimer += dt;
-        if (shapeTimer >= 1.0) { shapeTimer -= 1.0; aimShape = (aimShape + 1) % SHAPES.length; }
-      }
-      const moveSpd = isShapeMode() ? 28 : ((34 + Math.min(80, (lvl - 1) * 8)) * (feverT > 0 ? 1.15 : 1));
+      if (lvlPauseT > 0) lvlPauseT = Math.max(0, lvlPauseT - dt);
+      const lvlSpeedMult = getRingSpeed(1) / (112 * skill);
+      const moveSpd = (34 + Math.min(75, (lvl - 1) * 6)) * lvlSpeedMult * skill;
       const dx = tx - cx, dy = ty - cy, dist = Math.hypot(dx, dy);
       if (dist < 12) pickTargetPos();
       else { cx += (dx / dist) * moveSpd * dt; cy += (dy / dist) * moveSpd * dt; }
-      if (feverT > 0) { feverT = Math.max(0, feverT - dt); updateHud(); }
     }
 
-    BeatFX.drawBg(ctx, W, H, cx, cy, dt, skill);
+    BeatFX.drawBg(ctx, W, H, cx, cy, dt, playing ? skill : 1.15);
+
+    // Красивые неоновые круги на фоне, пока открыто меню
+    if (!playing) {
+      spawnCd -= dt;
+      if (spawnCd <= 0) {
+        spawnCd = 0.35 + Math.random() * 0.55;
+        const bc = cols[Math.floor(Math.random() * cols.length)];
+        BeatFX.waves.push({
+          x: W * (0.12 + Math.random() * 0.76),
+          y: H * (0.12 + Math.random() * 0.76),
+          r: 10 + Math.random() * 24,
+          col: bc,
+          a: 0.85,
+          lw: 2.5 + Math.random() * 2.5
+        });
+      }
+    }
 
     const win = getHitWin();
-    drawAim(targetR, win);
+    drawAim(targetR, win, false);
 
-    if (playing) {
+    if (playing && lvlPauseT <= 0) {
       spawnCd -= dt;
-      if (isShapeMode()) {
-        if (rings.length === 0 && spawnCd <= 0) { spawnRing(); spawnCd = 0.4; }
-      } else if (spawnCd <= 0) {
+      if (spawnCd <= 0) {
         spawnRing();
-        spawnCd = Math.max(0.7, (1.45 - (lvl - 1) * 0.04) / Math.sqrt(skill));
+        const spdScale = (getRingSpeed(1) / (112 * skill)) * Math.sqrt(skill);
+        const chaos = 0.52 + Math.random() * 0.95; // хаотичный ритм: от быстрых серий до пауз
+        spawnCd = Math.max(0.42, (0.95 * chaos) / spdScale);
       }
 
       for (let i = rings.length - 1; i >= 0; i--) {
-        const r = rings[i]; r.r -= r.spd * dt;
+        const r = rings[i];
+        r.r -= r.spd * dt;
         const rad = Math.max(1, r.r);
-        drawRingHalo(r, rad, win);
+        const rWin = win * (r.winMult || 1);
+        drawRingHalo(r, rad, rWin);
+        if (isRingZapping(r)) BeatFX.drawRingLightning(ctx, cx, cy, rad);
 
         if (r.r < targetR - win) {
           rings.splice(i, 1);
-          shapeLocked = false;
-          if (r.trap) { score += 10; updateHud(); continue; }
+          if (r.trap) {
+            BeatFX.spawnCrumble(cx, cy, rad, '#ef4444');
+            score += 15;
+            showMsg('ЛОВУШКА ОБОЙДЕНА! +15', '#10b981');
+            updateHud();
+            continue;
+          }
+          if (r.hintTag === 'dbl') tutState.seenDbl = false;
+          if (r.hintTag === 'fast') tutState.seenFast = false;
+          if (r.hintTag === 'zap') tutState.seenZap = false;
           BeatFX.spawnCrumble(cx, cy, rad, r.col);
           combo = 1; hitsInLvl = Math.max(0, hitsInLvl - 1); adapt(false, false);
-
           showMsg('ПРОПУСК!', '#ef4444'); BeatFX.beep(140, 0.18); updateHud();
         }
       }
     }
 
     BeatFX.drawParticles(ctx, dt);
+
+    if (playing) {
+      const hint = getActiveTutorialHint(targetR, win);
+      if (hint) BeatFX.drawAimHint(ctx, cx, cy, targetR, hint.text, hint.col, hint.sway);
+    }
+
+    if (introQueue.length > 0) {
+      const step = introQueue.at(0);
+      step.t -= dt;
+      if (step.t <= 0) {
+        if (step.burst) BeatFX.spawnTextBurst(W / 2, H * 0.44, step.col);
+        introQueue.shift();
+      } else {
+        BeatFX.drawLevelBanner(ctx, W, H, step);
+      }
+    }
+
     if (msgT > 0) msgT -= dt;
-    if (hintT > 0) hintT -= dt;
-    const hintTxt = hintT > 0 ? 'Тапай, когда ореол кольца совпадёт с белым прицелом' : '';
-    BeatFX.drawStaticText(ctx, W, H, msgT > 0 ? msg : '', msgCol, hintTxt);
+    BeatFX.drawStaticText(ctx, W, H, msgT > 0 ? msg : '', msgCol);
+    ctx.restore();
   }
   requestAnimationFrame(loop);
 })();
