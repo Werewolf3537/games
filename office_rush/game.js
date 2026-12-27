@@ -1321,11 +1321,10 @@
   }
 
   function shareChallenge(pts) {
-    const bot = (CFG.maxBot?.botUsername || '').replace(/^@/, '');
+    const bot = (CFG.maxBot?.botUsername || 'se1000009182_1_bot').replace(/^@/, '');
     const gid = CFG.maxBot?.gameId || 'office';
-    const site = (CFG.siteUrl || '').replace(/\/+$/, '');
     const param = `${gid}` + (pts > 0 ? `_beat_${pts}` : '');
-    const link = bot ? `https://max.ru{bot}?startapp=${param}` : `${site}/?startapp=${param}`;
+    const link = `https://max.ru{bot}?startapp=${param}`;
     const tpl = CFG.maxBot?.shareText || 'Я набрал {score} оч. в «{title}»! Попробуй побить мой офисный рекорд:';
     const text = tpl.replace(/\{score\}/g, pts).replace(/\{title\}/g, CFG.gameTitle || 'OFFICE RUSH');
 
