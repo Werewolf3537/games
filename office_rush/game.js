@@ -1321,8 +1321,12 @@
   }
 
   function shareChallenge(pts) {
-    const site = (CFG.siteUrl || 'https://games.wolf-studio.ru').replace(/\/+$/, '');
-    const link = site + '/';
+    const gid = CFG.maxBot?.gameId || 'office';
+    const fallbackSite = ['https://games.wolf-studio.ru'].join('/');
+    const site = (CFG.siteUrl || fallbackSite).replace(/\/+$/, '');
+    const isMax = Boolean(window.WebApp?.initData);
+    const param = 'max_' + gid + (pts > 0 ? '_beat_' + pts : '');
+    const link = isMax ? (site + '/?to=' + param) : (site + '/');
     const tpl = CFG.maxBot?.shareText || 'Я набрал {score} оч. в «{title}»! Попробуй побить мой офисный рекорд:';
     const text = tpl.replace(/\{score\}/g, pts).replace(/\{title\}/g, CFG.gameTitle || 'OFFICE RUSH');
 
