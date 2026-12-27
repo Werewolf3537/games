@@ -5,9 +5,11 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
   <title>Wolf Games — Игровой портал</title>
   <link rel="icon" type="image/png" href="favicon.png">
-  <meta property="og:title" content="Wolf Games — Игровой портал">
-  <meta property="og:description" content="Запускай мини-игры и соревнуйся с друзьями!">
-  <meta property="og:image" content="https://wolf-studio.ru">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://games.wolf-studio.ru">
+  <meta property="og:title" content="Мини-игры от Wolf-Studio">
+  <meta property="og:description" content="Разгоняй лентяев в офисе, лови кофе-брейки и переживи пятничный аврал!">
+  <meta property="og:image" content="https://games.wolf-studio.ru/logo.png">
   <script>
     (function() {
       var s = document.createElement('script');
@@ -106,6 +108,7 @@
     const GAMES = [
   {
     "id": "shooter",
+    "hidden": true,
     "title": "Shooter",
     "tag": "3D 360° / 2D",
     "desc": "Сбивай духов в 2D или 3D, проходи уровни, улучшай оружие, ставь рекорды!",
@@ -155,7 +158,7 @@
     }
 
     const list = document.getElementById('games-list');
-    GAMES.forEach(g => {
+    GAMES.filter(g => !g.hidden).forEach(g => {
       const card = document.createElement('div');
       card.className = 'game-card';
       const logoHtml = g.logo ? `<img class="game-logo" src="${g.logo}" alt="">` : '';

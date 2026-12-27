@@ -88,7 +88,6 @@
     r.setProperty('--score-size', u.score + 'px');
     r.setProperty('--ammo-scale', u.ammoScale);
     $('modal-title').style.color = acc;
-    $('ammo-box').style.borderColor = acc;
     return u;
   }
 
@@ -257,8 +256,8 @@
     if ($('berserk-fill')) $('berserk-fill').style.width = Math.max(0, Math.min(100, pct)) + '%';
     if ($('berserk-lbl')) {
       $('berserk-lbl').textContent = active
-        ? `☕ ПОТОК ${berserkTimer.toFixed(1)}с (∞ КОФЕ · x2)`
-        : `☕ ПОТОК ${pct}%`;
+        ? `🔥 ДЕДЛАЙН ${berserkTimer.toFixed(1)}с (∞ КОФЕ · x2)`
+        : `🔥 ДЕДЛАЙН ${pct}%`;
     }
   }
 
@@ -673,12 +672,12 @@
       const steps = [
         '',
         'Ведите пальцем по экрану — при наведении на лентяя в него автоматически полетят задачи!',
-        'Кофе почти закончился! Нажмите на стаканчики в углу экрана (или Пробел), чтобы заварить свежий.',
-        'Наведите прицел на Начальника справа. Когда замигает «ТАП!!!», тапните по нему за 5 сек — отправите в отпуск (+3 заряда и +4с)!',
-        'Быстро разбудите 3 лентяев подряд, чтобы войти в режим КОФЕЙНОГО ПОТОКА на 100%!',
-        '☕ РЕЖИМ ПОТОКА! Бесконечный кофе и ×2 KPI — раздавайте задачи всем подряд!',
-        'Не трогайте ОТПУСКНИКОВ в красных очках! Выстрел сбрасывает комбо и тратит 2 заряда. Разбудите лентяя справа!',
-        'Стажировка пройдена! Вы готовы к рабочему дню — выберите действие ниже:'
+        'Кофе почти закончился! Нажмите на колбу в углу экрана (или Пробел), чтобы заварить свежий.',
+        'Наведите прицел на Начальника справа. Когда замигает «ТАП!!!», тапните по нему за 5 сек — отправите в отпуск (+3 кофе и +8с)!',
+        'Быстро разбудите 3 лентяев подряд, чтобы заполнить шкалу ДЕДЛАЙНА до 100%!',
+        '🔥 ДЕДЛАЙН АКТИВЕН! Бесконечный кофе и ×2 KPI — раздавайте задачи целям перед вами!',
+        'Не трогайте ОТПУСКНИКОВ в красных очках! Выстрел сбрасывает комбо и тратит 2 кофе. Разбудите лентяя справа!',
+        'Стажировка пройдена! Можете потренироваться ещё или нажать «Начать смену»:'
       ];
       const dispStep = step <= 4 ? step : (step === 5 ? 4 : 5);
       $('tut-step').textContent = step <= 6 ? `СТАЖИРОВКА · ШАГ ${dispStep} / 5` : 'СТАЖИРОВКА ЗАВЕРШЕНА';
@@ -715,10 +714,11 @@
           scale: 0.95, size: baseSz, vLon: 0, vLat: 0, waveAmp: 0, waveFreq: 1, phase: 0, jukeCd: 99, life: 999
         }));
       } else if (step === 5) {
-        for (let i = 0; i < 6; i++) {
-          spawnTarget(i, 6);
-          targets[targets.length - 1].scale = 0.85;
-        }
+        [[-22, -10], [-11, 10], [0, -4], [12, 11], [22, -9]].forEach(([lx, ly], idx) => targets.push({
+          lon: normLon(lon + lx), lat: ly, type: 'normal', isBoss: false, hits: 0, fading: false,
+          spr: spriteBank.normals[idx % spriteBank.normals.length], hp: 1, maxHp: 1, hitFlash: 0,
+          scale: 0.9, size: baseSz, vLon: (idx % 2 ? 1 : -1) * 8, vLat: 0, waveAmp: 3, waveFreq: 2, phase: idx, jukeCd: 99, life: 999
+        }));
       } else if (step === 6) {
         berserkTimer = 0; berserkCharge = 0; updateBerserkUI();
         ammo = CFG.maxAmmo; reloading = false; renderAmmo();
@@ -735,6 +735,11 @@
       } else if (step === 7) {
         save.tutorialDone = true;
         saveState();
+        const initCount = viewMode === '3d' ? 7 : 6;
+        for (let i = 0; i < initCount; i++) {
+          spawnTarget(i, initCount);
+          targets[targets.length - 1].scale = 0.85;
+        }
       }
     };
     if (immediate) applyStep();
@@ -1537,11 +1542,12 @@
         updateBerserkUI();
       }
 
-      if (tutMode && tutStep === 5 && berserkTimer > 0) {
+      if (tutMode && ((tutStep === 5 && berserkTimer > 0) || tutStep === 7)) {
         spawnTimer -= dt;
-        if (spawnTimer <= 0 && targets.length < 10) {
-          spawnTarget(-1, 1, true);
-          spawnTimer = 0.32;
+        const maxTutT = tutStep === 7 ? (viewMode === '3d' ? 10 : 8) : 8;
+        if (spawnTimer <= 0 && targets.length < maxTutT) {
+          spawnTarget(-1, 1, tutStep === 5);
+          spawnTimer = tutStep === 7 ? 0.6 : 0.35;
         }
       }
 
@@ -1603,7 +1609,7 @@
           continue;
         }
 
-        if (!t.isBoss && t.type !== 'clock' && !tutMode) {
+        if (!t.isBoss && t.type !== 'clock' && (!tutMode || tutStep === 7)) {
           t.life -= dt;
           if (t.life <= 0) t.fading = true;
         }
@@ -1613,7 +1619,7 @@
         } else {
           t.scale = Math.min(1, t.scale + dt * 1.4);
         }
-        if (tutMode && tutStep !== 5) continue;
+        if (tutMode && tutStep !== 5 && tutStep !== 7) continue;
         t.phase = (t.phase || 0) + (t.waveFreq || 2.5) * dt;
         const waveVy = t.waveAmp ? Math.cos(t.phase) * t.waveAmp : 0;
         if (t.jukeCd && t.jukeCd < 50) {

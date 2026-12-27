@@ -6,7 +6,7 @@ window.DEFAULT_CONFIG = {
   "maxBot": {
     "botUsername": "se1000009182_1_bot",
     "gameId": "office",
-    "shareText": "Я набрал {score} оч. в «{title}»! Попробуй побить мой офисный рекорд:"
+    "shareText": "Я набрал {score} KPI в «{title}»! Сможешь пережить пятничный аврал и побить мой рекорд?"
   },
   "accentColor": "#00f5d4",
   "roundTime": 45,
