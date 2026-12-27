@@ -708,7 +708,7 @@
         });
       } else if (step === 4) {
         ammo = CFG.maxAmmo; reloading = false; renderAmmo();
-        berserkCharge = 55; berserkTimer = 0; updateBerserkUI();
+        berserkCharge = 66; berserkTimer = 0; updateBerserkUI();
         [[-18, -7], [15, -8], [18, 8]].forEach(([lx, ly], idx) => targets.push({
           lon: normLon(lon + lx), lat: ly, type: 'normal', isBoss: false, hits: 0, fading: false,
           spr: spriteBank.normals[idx % spriteBank.normals.length], hp: 1, maxHp: 1, hitFlash: 0,
@@ -882,13 +882,10 @@
   }
 
   function renderAmmo() {
-    const slots = $('ammo-slots'), box = $('ammo-box'), ch = $('crosshair');
-    slots.innerHTML = '';
-    for (let i = 0; i < CFG.maxAmmo; i++) {
-      const d = document.createElement('div');
-      const isEmpty = i >= ammo, isLow = !isEmpty && ammo <= 2;
-      d.className = 'bullet' + (isEmpty ? ' empty' : (isLow ? ' low' : ''));
-      slots.appendChild(d);
+    const fill = $('coffee-fill'), box = $('ammo-box'), ch = $('crosshair');
+    if (fill) {
+      const pct = Math.max(0, Math.min(100, (ammo / CFG.maxAmmo) * 100));
+      fill.style.height = pct + '%';
     }
     const isLow = ammo > 0 && ammo <= 2 && !reloading;
     box.classList.toggle('low-ammo', isLow);
@@ -896,7 +893,7 @@
     ch.classList.toggle('low-ammo', isLow);
     ch.classList.toggle('reloading', reloading);
     ch.classList.toggle('disabled', reloading || ammo <= 0);
-    $('ammo-count').textContent = reloading ? '...' : `${ammo} / ${CFG.maxAmmo}`;
+    $('ammo-count').textContent = reloading ? 'ВАРИМ...' : `${ammo} / ${CFG.maxAmmo}`;
   }
 
   function spawnTarget(slotIdx = -1, slotTotal = 1, forceHeavy = false) {
@@ -1501,6 +1498,10 @@
       const pct = (p * 100) + '%';
       $('reload-bar').style.setProperty('--prog', pct);
       $('ch-reload').style.setProperty('--prog', pct);
+      if ($('coffee-fill')) {
+        const startRatio = ammo / CFG.maxAmmo;
+        $('coffee-fill').style.height = ((startRatio + (1 - startRatio) * p) * 100) + '%';
+      }
       if (p >= 1) {
         reloading = false; ammo = CFG.maxAmmo;
         $('reload-bar').style.setProperty('--prog', '0%');

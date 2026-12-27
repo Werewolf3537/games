@@ -155,12 +155,37 @@ body.berserk-active #berserk-wrap { border-color: #ffbe0b; box-shadow: 0 0 18px 
 #ammo-box.low-ammo, #ammo-box.empty-warn { border-color: #ff2a55; box-shadow: 0 0 20px rgba(255,42,85,0.75); }
 #ammo-warn-txt { display: none; position: relative; z-index: 1; font-size: 10px; font-weight: 900; letter-spacing: 0.6px; color: #ff2a55; text-shadow: 0 0 8px rgba(255,42,85,0.9); animation: ch-red-pulse 0.75s infinite; }
 #ammo-box.low-ammo #ammo-warn-txt { display: block; }
-#reload-bar { position: absolute; left: 0; bottom: 0; top: 0; width: var(--prog, 0%); background: rgba(255,42,133,0.32); pointer-events: none; }
-#ammo-count { position: relative; z-index: 1; font-size: 30px; font-weight: 900; line-height: 1; }
-#ammo-slots { position: relative; z-index: 1; display: flex; gap: 5px; }
-.bullet { width: 10px; height: 28px; border-radius: 3px; background: #00f5d4; box-shadow: 0 0 7px #00f5d4; }
-.bullet.low { background: #ff2a55; box-shadow: 0 0 8px #ff2a55; }
-.bullet.empty { background: #261840; box-shadow: none; }
+#reload-bar { position: absolute; left: 0; bottom: 0; top: 0; width: var(--prog, 0%); background: rgba(255, 158, 0, 0.28); pointer-events: none; }
+#ammo-count { position: relative; z-index: 1; font-size: 20px; font-weight: 900; line-height: 1; color: #ffbe0b; }
+.cm-machine { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; width: 100%; }
+.cm-top {
+  width: 104px; padding: 3px 6px; border-radius: 7px 7px 3px 3px;
+  background: linear-gradient(180deg, #322454, #1e1436); border: 1.5px solid #6b4ba8;
+  font-size: 9px; font-weight: 900; letter-spacing: 0.4px; text-align: center; color: #e0aaff;
+}
+.cm-body { position: relative; display: flex; align-items: center; margin-top: 2px; }
+.cm-carafe {
+  position: relative; width: 68px; height: 54px; border-radius: 6px 6px 14px 14px;
+  background: rgba(255, 255, 255, 0.08); border: 2.5px solid rgba(180, 235, 255, 0.75);
+  box-shadow: inset 0 0 10px rgba(180, 235, 255, 0.25); overflow: hidden;
+}
+#coffee-fill {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 100%;
+  background: linear-gradient(180deg, #d97724 0%, #7c3610 45%, #3b1706 100%);
+  border-top: 2.5px solid #ffbe0b; transition: height 0.16s ease-out;
+}
+#ammo-box.low-ammo #coffee-fill {
+  background: linear-gradient(180deg, #ff2a55, #8a0e29);
+  border-top-color: #ff8fa3;
+}
+.cm-marks {
+  position: absolute; inset: 4px 10px; pointer-events: none;
+  background: repeating-linear-gradient(to bottom, rgba(255,255,255,0.45) 0 1.5px, transparent 1.5px 6px);
+}
+.cm-handle {
+  width: 14px; height: 32px; margin-left: -2px; border-radius: 0 10px 10px 0;
+  border: 3px solid #8b6cc4; border-left: none;
+}
 
 /* Модалка, уровни, магазин и рейтинг */
 .modal { position: fixed; inset: 0; z-index: 10; background: rgba(7,3,18,0.9); display: flex; align-items: center; justify-content: center; padding: 12px; overflow: hidden; overscroll-behavior: none; touch-action: none; }
