@@ -12,6 +12,8 @@
   let shotsCount = 0, killNormal = 0, killAngry = 0, killBoss = 0;
   let rageMode = false, rageBannerTimer = 0, rageShakeTimer = 0, testMode = false;
   let berserkCharge = 0, berserkTimer = 0;
+  let roundElapsed = 0, powerArgsTimer = 0, powerArgsUsed = false, powerBannerTimer = 0;
+  let lastGlLon = 999, lastGlLat = 999, lastSecDisp = -1;
   let tutMode = false, tutStep = 0;
   let glState = null, challengeGoal = 0;
 
@@ -59,7 +61,9 @@
 
   function reloadAssets(freshTheme = false) {
     if (freshTheme && GameAssets.randomizeSession) GameAssets.randomizeSession();
+    lastGlLon = 999; lastGlLat = 999;
     panoHolder = GameAssets.loadPano(CFG, viewMode, () => {
+      lastGlLon = 999; lastGlLat = 999;
       if (glState && glState.upload) glState.upload();
     });
     if (glState && glState.upload) glState.upload();
@@ -205,7 +209,8 @@
 
   function getPlayerDmg() {
     const dLvl = save.upg.dmg || 1;
-    return 10 * Math.pow(dLvl, 1.38);
+    const base = 10 * Math.pow(dLvl, 1.38);
+    return powerArgsTimer > 0 ? base * 2 : base;
   }
 
   function getCurLvl() {
@@ -744,6 +749,8 @@
     lon = 0; lat = 0; aimX = 0; aimY = 0;
     berserkCharge = 0; berserkTimer = 0; updateBerserkUI();
     rageMode = false; rageBannerTimer = 0;
+    roundElapsed = 0; powerArgsTimer = 0; powerArgsUsed = false; powerBannerTimer = 0;
+    $('crosshair')?.classList.remove('power-args');
     targets.length = 0; particles.length = 0; popups.length = 0;
     updateGoalUI();
     $('tut-banner').classList.remove('hidden', 'slide-out', 'slide-in');
@@ -808,7 +815,8 @@
         ammo = Math.min(CFG.maxAmmo, ammo + 3);
         reloading = false;
         renderAmmo();
-        timeLeft += 4;
+        const glorySec = t.isBoss ? 8 : 4;
+        timeLeft += glorySec;
         updateHUD();
         addBerserkCharge(19);
         for (let k = 0; k < 22; k++) {
@@ -817,13 +825,13 @@
         }
         const mult = getCurLvl().scoreMult || 1;
         const effHp = Math.min(25, Math.round(t.maxHp / 10));
-        const baseGlory = (10 + effHp * 2.5) * (t.isBoss ? 1.8 : 1);
+        const baseGlory = (10 + effHp * 2.5) * (t.isBoss ? 3.6 : 1);
         const pts = Math.max(12, Math.round(baseGlory * mult * (berserkTimer > 0 ? 1.5 : 1)));
         score += pts;
         if (t.isBoss) killBoss++;
         else if (rageMode) killAngry++;
         else killNormal++;
-        popups.push({ lon: t.lon, lat: t.lat, text: `В ОТПУСК! +${pts} (+3 КОФЕ · +4с)!`, col: '#ff9e00', life: 1.3 });
+        popups.push({ lon: t.lon, lat: t.lat, text: `В ОТПУСК! +${pts} (+3 КОФЕ · +${glorySec}с)!`, col: '#ff9e00', life: 1.3 });
         targets.splice(i, 1);
         updateHUD();
         if (!tutMode && !testMode && !rageMode && score >= getGoalScore()) triggerRage(true);
@@ -844,6 +852,9 @@
     clocksSpawned = 0; clockCheckTimer = 5.0; hitFlashTimer = 0; bossBonusScore = 0;
     shotsCount = 0; killNormal = 0; killAngry = 0; killBoss = 0;
     rageMode = false; rageBannerTimer = 0;
+    roundElapsed = 0; powerArgsTimer = 0; powerArgsUsed = false;
+    lastGlLon = 999; lastGlLat = 999; lastSecDisp = -1;
+    $('crosshair')?.classList.remove('power-args');
     berserkCharge = 0; berserkTimer = 0; updateBerserkUI();
     lon = 0; lat = 0; aimX = 0; aimY = 0;
     targets.length = 0; particles.length = 0; popups.length = 0;
@@ -1099,10 +1110,10 @@
 
     const lvlFlat = Math.min(10, getLvlNum() - 1) * 3;
     const effHp = Math.min(25, Math.round(t.maxHp / 10));
-    const twinMult = t.isTwin ? 3 : 1;
+    const twinMult = t.isTwin ? 6 : 1;
     const basePts = t.type === 'clock'
-      ? ((12 + effHp * 3) * (t.isBoss ? 1.8 : 1))
-      : ((10 + effHp * 2.5 + lvlFlat) * (t.isBoss ? 2 : 1) * twinMult);
+      ? ((12 + effHp * 3) * (t.isBoss ? 3.6 : 1))
+      : ((10 + effHp * 2.5 + lvlFlat) * (t.isBoss ? 4 : 1) * twinMult);
     const bonusMult = (1 + (combo - 1) * 0.1 + (rageMode ? 0.25 : 0)) * (berserkTimer > 0 ? 2 : 1);
     const pts = Math.max(5, Math.round(basePts * bonusMult * mult));
     score += pts; combo = Math.min(6, combo + 1);
@@ -1111,10 +1122,10 @@
     if (t.isBoss) bossBonusScore += pts;
     if (!tutMode && !testMode && !rageMode && score >= getGoalScore()) triggerRage(true);
 
-    // Бонус времени за часы и уникальных монстров (без потолка по времени)
-    let addSec = t.timeBonus || 0;
+    // Бонус времени за часы и уникальных монстров (x2 за Боссов и слившихся)
+    let addSec = (t.timeBonus || 0) * (t.isBoss ? 2 : 1);
     if (!addSec && t.type === 'normal') {
-      if (t.isTwin) addSec = 5 + Math.floor(Math.random() * 3); // +5..7 сек за Двухголового
+      if (t.isTwin) addSec = (5 + Math.floor(Math.random() * 3)) * 2; // +10..14 сек за Отдел в аврале
       else if (t.shieldUsed && t.maxShield > 0) addSec = 4 + Math.floor(Math.random() * 2); // +4..5 сек за Щитоносца
     }
     if (addSec > 0) {
@@ -1274,12 +1285,18 @@
 
   function updateHUD() {
     $('score').textContent = score; $('combo').textContent = combo;
-    $('nixie-timer').textContent = String(Math.ceil(timeLeft)).padStart(2, '0');
+    const sec = Math.max(0, Math.ceil(timeLeft));
+    if (sec !== lastSecDisp) {
+      lastSecDisp = sec;
+      $('nixie-timer').textContent = String(sec).padStart(2, '0');
+    }
   }
 
   function drawBg() {
     if (viewMode === '3d' && glState) {
-      glCvs.style.display = 'block';
+      if (glCvs.style.display !== 'block') glCvs.style.display = 'block';
+      if (Math.abs(lon - lastGlLon) < 0.01 && Math.abs(lat - lastGlLat) < 0.01) return;
+      lastGlLon = lon; lastGlLat = lat;
       const { gl, res, rot, tanFov } = glState;
       gl.uniform2f(res, glCvs.width, glCvs.height); gl.uniform2f(rot, rad(lon), rad(lat));
       gl.uniform1f(tanFov, Math.tan(rad(FOV / 2)));
@@ -1447,6 +1464,7 @@
 
   function loop(now) {
     requestAnimationFrame(loop);
+    if (document.hidden) { lastFrame = now; return; }
     const dt = Math.min(0.05, (now - lastFrame) / 1000 || 0.016);
     lastFrame = now; if (emptyBeepCd > 0) emptyBeepCd -= dt;
     if (hitFlashTimer > 0) { hitFlashTimer -= dt; if (hitFlashTimer <= 0) $('crosshair').classList.remove('hit-flash'); }
@@ -1499,6 +1517,13 @@
       ctx.fillText('😱 АВРАЛ! ПЯТНИЦА 17:55! +17с · KPI x1.5 😱', W / 2, H * 0.24);
       ctx.restore();
     }
+    if (powerBannerTimer > 0) {
+      powerBannerTimer -= dt;
+      ctx.save(); ctx.font = '900 22px system-ui, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillStyle = '#e0aaff'; ctx.shadowColor = '#9d4edd'; ctx.shadowBlur = 18;
+      ctx.fillText('⚡ МОЩНЫЕ АРГУМЕНТЫ! УРОН ×2 (12с) ⚡', W / 2, H * 0.31);
+      ctx.restore();
+    }
     if (playing) {
       if (berserkTimer > 0) {
         berserkTimer = Math.max(0, berserkTimer - dt);
@@ -1521,6 +1546,19 @@
 
       if (!tutMode) {
         timeLeft -= dt;
+        roundElapsed += dt;
+        if (!testMode && !powerArgsUsed && getLvlNum() >= 6 && roundElapsed > 80) {
+          powerArgsUsed = true;
+          powerArgsTimer = 12.0;
+          powerBannerTimer = 2.2;
+          $('crosshair').classList.add('power-args');
+          GameSFX.bonus();
+        }
+        if (powerArgsTimer > 0) {
+          powerArgsTimer = Math.max(0, powerArgsTimer - dt);
+          if ($('ch-power-txt')) $('ch-power-txt').textContent = `⚡ ${powerArgsTimer.toFixed(1)}с`;
+          if (powerArgsTimer <= 0) $('crosshair').classList.remove('power-args');
+        }
         if (timeLeft <= 0) { finishRound(); return; }
         updateHUD();
 
