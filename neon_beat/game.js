@@ -25,17 +25,32 @@
 
   let save = Object.assign({
     uid: 'nb_' + Math.random().toString(36).slice(2, 9),
-    name: 'Игрок_' + Math.floor(100 + Math.random() * 899),
+    name: '',
     best: 0, bestLvl: 1, lastResetEpoch: 0
   }, JSON.parse(localStorage.getItem('nb_save') || 'null') || {});
+  if (/^Игрок_\d+$/.test(save.name)) save.name = '';
   const saveState = () => localStorage.setItem('nb_save', JSON.stringify(save));
 
+  function getMaxUser() {
+    const direct = window.WebApp?.initDataUnsafe?.user || window.parent?.WebApp?.initDataUnsafe?.user;
+    if (direct) return direct;
+    try {
+      const q = new URLSearchParams(location.search || location.hash.replace(/^#/, '?'));
+      const raw = q.get('WebAppData') || q.get('tgWebAppData');
+      if (raw) {
+        const uStr = new URLSearchParams(raw).get('user');
+        if (uStr) return JSON.parse(uStr);
+      }
+    } catch (e) {}
+    return null;
+  }
+
   function applyMaxUser() {
-    const u = window.WebApp?.initDataUnsafe?.user || window.parent?.WebApp?.initDataUnsafe?.user;
+    const u = getMaxUser();
     if (!u) return false;
     let upd = false;
     if (u.id && save.uid !== 'max_' + u.id) { save.uid = 'max_' + u.id; upd = true; }
-    const raw = u.username ? ('@' + String(u.username).replace(/^@/, '')) : (u.first_name || '');
+    const raw = u.first_name ? (u.first_name + (u.last_name ? ' ' + u.last_name : '')) : (u.username ? '@' + String(u.username).replace(/^@/, '') : '');
     const mName = raw.trim().slice(0, 14);
     if (mName && !localStorage.getItem('nb_name_custom') && save.name !== mName) {
       save.name = mName; upd = true;
@@ -43,7 +58,7 @@
     if (upd) {
       saveState();
       const inp = document.getElementById('in-name');
-      if (inp) inp.value = save.name;
+      if (inp) { inp.value = save.name; inp.style.borderColor = ''; }
     }
     return upd;
   }
@@ -276,6 +291,20 @@
   }
 
   function start() {
+    const inp = document.getElementById('in-name');
+    const cleanName = (inp ? inp.value : save.name).trim().slice(0, 14);
+    if (!cleanName) {
+      if (inp) {
+        inp.style.borderColor = '#ef4444';
+        inp.placeholder = 'Сначала введите ваш никнейм!';
+        inp.focus();
+      }
+      return;
+    }
+    if (inp) inp.style.borderColor = '';
+    save.name = cleanName;
+    saveState();
+
     lockSheet();
     score = 0; combo = 1; lvl = 1; activeMode = 1; hitsInLvl = 0; rings = [];
     trackIdx = 0; trackTimeLeft = 0; energy = 50; trackHits = 0; trackBreak = false;
@@ -511,29 +540,42 @@
     document.getElementById('best-val').textContent = 'Ур. ' + bLvl + ' · ' + save.best + ' оч.';
 
     const map = new Map();
-    onlineTop.forEach(p => map.set(p.id, { name: p.name, xp: p.xp, lvl: p.surv || 1, me: p.id === save.uid }));
-    const prev = map.get(save.uid);
-    map.set(save.uid, {
-      name: save.name,
-      xp: Math.max(save.best, prev?.xp || 0),
-      lvl: Math.max(bLvl, prev?.lvl || 1),
-      me: true
+    onlineTop.forEach(p => {
+      if ((p.xp || 0) > 0) map.set(p.id, { name: p.name, xp: p.xp, lvl: p.surv || 1, me: p.id === save.uid });
     });
+    const prev = map.get(save.uid);
+    const myBest = Math.max(save.best || 0, prev?.xp || 0);
+    if (myBest > 0 && save.name) {
+      map.set(save.uid, {
+        name: save.name,
+        xp: myBest,
+        lvl: Math.max(bLvl, prev?.lvl || 1),
+        me: true
+      });
+    }
     const rows = Array.from(map.values()).sort((a, b) => b.xp - a.xp).slice(0, 15);
-    document.getElementById('lb-list').innerHTML = rows.map((r, i) =>
-      `<div class="lb-row${r.me ? ' me' : ''}"><span>#${i + 1} ${r.name}</span><b>Ур.${r.lvl} · ${r.xp} оч.</b></div>`
-    ).join('');
+    document.getElementById('lb-list').innerHTML = rows.length
+      ? rows.map((r, i) => `<div class="lb-row${r.me ? ' me' : ''}"><span>#${i + 1} ${r.name}</span><b>Ур.${r.lvl} · ${r.xp} оч.</b></div>`).join('')
+      : '<div class="lb-row" style="justify-content:center;color:#64748b;">Пока нет рекордов — станьте первым!</div>';
   }
 
-  async function syncLb(newScore) {
+  async function syncLb(newScore = 0) {
+    const canWrite = newScore > 0 && Boolean(save.name && save.name.trim());
     try {
+      const payload = canWrite
+        ? {
+            gameId: 'neonbeat', userId: save.uid, name: save.name.trim(),
+            score: newScore, totalXp: save.best, bestSurvSec: save.bestLvl || 1,
+            lastResetEpoch: save.lastResetEpoch || 0
+          }
+        : {
+            gameId: 'neonbeat', userId: save.uid,
+            score: 0, totalXp: 0,
+            lastResetEpoch: save.lastResetEpoch || 0
+          };
       const resp = await fetch(LB_URL, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          gameId: 'neonbeat', userId: save.uid, name: save.name,
-          score: newScore, totalXp: save.best, bestSurvSec: save.bestLvl || 1,
-          lastResetEpoch: save.lastResetEpoch || 0
-        })
+        body: JSON.stringify(payload)
       });
       const d = await resp.json();
       if (d.ok) {
@@ -572,7 +614,7 @@
     BeatFX.stopMusic();
     document.getElementById('break-modal')?.classList.add('hidden');
     const reachedLvl = trackIdx > 0 ? (5 + trackIdx) : lvl;
-    if (score > 0 || reachedLvl > 1) {
+    if (score > 0) {
       if (score > save.best) save.best = score;
       if (reachedLvl > (save.bestLvl || 1)) save.bestLvl = reachedLvl;
       saveState();
@@ -667,16 +709,16 @@
   const nameInp = document.getElementById('in-name');
   if (nameInp) {
     nameInp.value = save.name;
+    nameInp.oninput = () => {
+      if (nameInp.value.trim()) nameInp.style.borderColor = '';
+    };
     nameInp.onchange = () => {
       const v = nameInp.value.trim().slice(0, 14);
-      if (!v) { nameInp.value = save.name; return; }
       save.name = v;
-      localStorage.setItem('nb_name_custom', '1');
+      if (v) localStorage.setItem('nb_name_custom', '1');
       saveState();
       renderChartAndLb();
-      syncLb(0);
     };
-
   }
   renderChartAndLb();
   syncLb(0);
