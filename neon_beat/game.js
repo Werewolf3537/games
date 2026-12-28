@@ -7,6 +7,7 @@
   let tLast = 0, spawnCd = 0, msg = '', msgCol = '#38bdf8', msgT = 0, skill = 1.0, streak = 0;
   let cx = 0, cy = 0, tx = 0, ty = 0;
   let lvlPauseT = 0, introQueue = [], shockT = 0, activeMode = 1;
+  let trackIdx = 0, trackTimeLeft = 0, trackTotalTime = 70, energy = 50, trackHits = 0, trackBreak = false;
   let tutState = { lvl1Hits: 0, seenDbl: false, seenFast: false, seenTrap: false, zapHits: 0, swipeHits: 0 };
   const swipeDirs = ['up', 'down', 'left', 'right'];
   let ptrDown = null;
@@ -90,21 +91,18 @@
 
   function showMsg(txt, col = '#38bdf8') { msg = txt; msgCol = col; msgT = 0.75; }
 
-  function getLvlGoal() { return lvl <= 5 ? 16 : 24; }
-
+  function getLvlGoal() { return 16; }
 
   function getRingSpeed(mult = 1) {
-    let lvlFactor = 1.0;
-    if (lvl > 5 && lvl <= 20) lvlFactor = Math.pow(1.07, lvl - 5);
-    else if (lvl >= 21) lvlFactor = 1.40 * Math.pow(1.05, lvl - 21); // сброс до ~157 px/с на 21 ур., далее +5%
+    const effLvl = lvl <= 5 ? 1 : (5 + trackIdx);
+    const lvlFactor = effLvl <= 5 ? 1.0 : Math.pow(1.03, effLvl - 5);
     return 112 * lvlFactor * skill * mult;
   }
 
   function getHitWin() {
-    let lvlFactor = 1.0;
-    if (lvl > 5 && lvl <= 20) lvlFactor = Math.pow(0.975, lvl - 5);
-    else if (lvl >= 21) lvlFactor = Math.pow(0.98, lvl - 21); // возврат комфортного окна ±128px на 21 ур.
-    return Math.max(56, Math.round(128 * lvlFactor));
+    const effLvl = lvl <= 5 ? 1 : (5 + trackIdx);
+    const lvlFactor = effLvl <= 5 ? 1.0 : Math.pow(0.988, effLvl - 5);
+    return Math.max(68, Math.round(128 * lvlFactor));
   }
 
   function isRingZapping(r) {
@@ -158,23 +156,21 @@
         ring.hits = 2; ring.col = '#f59e0b'; ring.spd = getRingSpeed(0.88);
       }
     } else if (mode === 5) {
-      const zapProb = (lvl === 5 && tutState.zapHits < 3) ? 0.65 : 0.25;
+      const zapProb = (lvl === 5 && tutState.zapHits < 3) ? 0.65 : 0.24;
       if (Math.random() < zapProb) {
         const baseWin = getHitWin();
-        const wideWin = baseWin * 2;
-        const sector = Math.floor(Math.random() * 4); // 0..3 из 5 секторов (исключая самый ближний к цели)
-        const step = wideWin / 5;
         ring.hasZap = true;
-        ring.winMult = 2;
-        ring.zapOffR = targetR + wideWin - sector * step;
+        ring.spd = getRingSpeed(0.76); // замедляем кольцо с молнией, чтобы игрок успел среагировать
+        ring.zapOffR = targetR + baseWin * 0.65; // ток гаснет заранее на подлёте к прицелу
         ring.col = '#fde047';
       } else if (lvl > 5 && Math.random() < 0.3) {
         ring.hits = 2; ring.col = '#f59e0b'; ring.spd = getRingSpeed(0.88);
       }
     }
 
-    if (lvl >= 21 && !ring.trap && ring.hits === 1) {
-      if (lvl === 21 || Math.random() < 0.55) {
+    // Свайпы подключаются начиная с 3-го полноценного трека (после разминки)
+    if (lvl > 5 && trackIdx >= 3 && !ring.trap && !ring.hasZap && ring.hits === 1) {
+      if (Math.random() < Math.min(0.45, 0.22 + trackIdx * 0.03)) {
         ring.swipeDir = swipeDirs[Math.floor(Math.random() * swipeDirs.length)];
         ring.col = cols[Math.floor(Math.random() * cols.length)];
       }
@@ -216,37 +212,60 @@
 
   function buildLevelIntro(targetLvl) {
     const q = [];
-    if (targetLvl === 6) {
-      q.push({ text: 'ПОГНАЛИ!!!', col: '#ffffff', size: 42, t: 2.0, maxT: 2.0, burst: true, sway: true });
-      q.push({ text: 'ВСЕ РЕЖИМЫ · ТЕМП +7%', col: '#38bdf8', size: 24, t: 1.8, maxT: 1.8, burst: false });
-    } else {
-      q.push({ text: 'УРОВЕНЬ ' + targetLvl, col: '#ffffff', size: 42, t: 2.0, maxT: 2.0, burst: true, sway: true });
+    if (targetLvl <= 5) {
+      q.push({ text: 'ОБУЧЕНИЕ ' + targetLvl + '/5', col: '#ffffff', size: 38, t: 1.7, maxT: 1.7, burst: true, sway: true });
       const topics = {
         1: 'БАЗОВЫЙ РИТМ',
         2: 'ДВОЙНЫЕ КОЛЬЦА',
         3: 'БЫСТРЫЕ КОЛЬЦА',
         4: 'КОЛЬЦА-ЛОВУШКИ',
-        5: 'ЭЛЕКТРИЧЕСКИЙ РАЗРЯД',
-        21: 'РЕЖИМ СВАЙПОВ!'
+        5: 'ЭЛЕКТРИЧЕСКИЙ РАЗРЯД'
       };
       if (topics[targetLvl]) {
-        q.push({ text: topics[targetLvl], col: '#38bdf8', size: 28, t: 2.0, maxT: 2.0, burst: false });
+        q.push({ text: topics[targetLvl], col: '#38bdf8', size: 26, t: 1.7, maxT: 1.7, burst: false });
       }
+    } else {
+      const title = trackIdx === 1 ? 'ОСНОВНОЙ РЕЖИМ · ТРЕК 1' : ('ПЕРЕРЫВ ОКОНЧЕН · ТРЕК ' + trackIdx);
+      q.push({ text: title, col: '#ffffff', size: 34, t: 2.0, maxT: 2.0, burst: true, sway: true });
+      q.push({ text: 'ДЕРЖИ ЭНЕРГИЮ ДО КОНЦА ТРЕКА!', col: '#38bdf8', size: 22, t: 1.8, maxT: 1.8, burst: false });
     }
-    q.push({ text: 'ПРИГОТОВЬСЯ!', col: '#fde047', size: 34, t: 2.0, maxT: 2.0, burst: false, sway: true });
+    q.push({ text: 'ПРИГОТОВЬСЯ!', col: '#fde047', size: 32, t: 1.5, maxT: 1.5, burst: false, sway: true });
     return q;
   }
 
+  function startNewTrack(nextTrackNum) {
+    trackBreak = false;
+    document.getElementById('break-modal')?.classList.add('hidden');
+    rings.forEach(r => BeatFX.spawnHit(cx, cy, Math.max(24, r.r), r.col, true));
+    rings = [];
+    lvl = 6;
+    trackIdx = nextTrackNum;
+    trackHits = 0;
+    energy = 50; // как в Beat Saber: старт трека с 50% энергии
+    trackTotalTime = Math.min(90, 62 + (trackIdx - 1) * 4);
+    trackTimeLeft = trackTotalTime;
+    spawnCd = 0.25;
+    activeMode = 1 + Math.floor(Math.random() * 5);
+
+    const bpm = Math.round(104 * Math.pow(1.03, trackIdx - 1));
+    BeatFX.startMusic(bpm, trackTotalTime);
+
+    introQueue = buildLevelIntro(6);
+    lvlPauseT = introQueue.reduce((sum, step) => sum + step.t, 0);
+    updateHud();
+  }
+
   function triggerLevelTransition(nextLvl) {
+    if (nextLvl > 5) {
+      startNewTrack(1);
+      return;
+    }
     rings.forEach(r => BeatFX.spawnHit(cx, cy, Math.max(24, r.r), r.col, true));
     rings = [];
     lvl = nextLvl;
     hitsInLvl = 0;
     spawnCd = 0.25;
-
-    if (lvl <= 5) activeMode = lvl;
-    else if (lvl === 21) { activeMode = 1; tutState.swipeHits = 0; }
-    else activeMode = 1 + Math.floor(Math.random() * 5);
+    activeMode = lvl;
 
     introQueue = buildLevelIntro(lvl);
     lvlPauseT = introQueue.reduce((sum, step) => sum + step.t, 0);
@@ -259,6 +278,8 @@
   function start() {
     lockSheet();
     score = 0; combo = 1; lvl = 1; activeMode = 1; hitsInLvl = 0; rings = [];
+    trackIdx = 0; trackTimeLeft = 0; energy = 50; trackHits = 0; trackBreak = false;
+    document.getElementById('break-modal')?.classList.add('hidden');
     BeatFX.fx = []; BeatFX.waves = []; spawnCd = 0.25; skill = 1.0; streak = 0; msgT = 0;
     shockT = 0;
     tutState = { lvl1Hits: 0, seenDbl: false, seenFast: false, seenTrap: false, zapHits: 0, swipeHits: 0 };
@@ -268,78 +289,104 @@
     const b = getPlayBounds();
     cx = W / 2; cy = (b.minY + b.maxY) / 2; pickTargetPos(); playing = true;
     document.getElementById('modal').classList.add('hidden');
-    updateHud(); BeatFX.beep(440, 0.1);
+    BeatFX.startMusic(98, 120);
+    updateHud();
   }
 
   let lastHudKey = '';
+  function fmtTime(sec) {
+    const s = Math.max(0, Math.ceil(sec));
+    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  }
+
   function updateHud() {
+    const isTrackMode = lvl > 5;
     const goal = getLvlGoal();
-    const key = `${lvl}_${score}_${combo}_${hitsInLvl}_${goal}`;
+    const tStr = isTrackMode ? fmtTime(trackTimeLeft) : ('Ур.' + lvl);
+    const pct = isTrackMode ? Math.max(0, Math.min(100, Math.round(energy))) : Math.round((hitsInLvl / goal) * 100);
+    const key = `${tStr}_${score}_${combo}_${pct}`;
     if (key === lastHudKey) return;
     lastHudKey = key;
-    document.getElementById('lv').textContent = lvl;
-    document.getElementById('sc').textContent = score;
-    document.getElementById('cb').textContent = combo;
-    const pct = Math.round((hitsInLvl / goal) * 100);
+
+    const lvBox = document.getElementById('lv');
+    if (lvBox && lvBox.parentElement) {
+      lvBox.parentElement.innerHTML = isTrackMode
+        ? `⏱ <span id="lv">${tStr}</span> · <span id="sc">${score}</span> · x<span id="cb">${combo}</span>`
+        : `Ур.<span id="lv">${lvl}</span> · <span id="sc">${score}</span> · x<span id="cb">${combo}</span>`;
+    }
+
     const fill = document.getElementById('bar-fill');
     fill.style.width = pct + '%';
-    fill.classList.toggle('fever', lvl >= 6);
-    document.getElementById('bar-txt').textContent = 'УР.' + lvl + ' · ' + hitsInLvl + '/' + goal;
+    fill.classList.toggle('fever', isTrackMode && energy <= 25);
+    document.getElementById('bar-txt').textContent = isTrackMode
+      ? ('ЭНЕРГИЯ ' + pct + '%')
+      : ('ОБУЧ. ' + lvl + '/5 · ' + hitsInLvl + '/' + goal);
+  }
+
+  function applyPenalty(ptsLoss, energyLoss, label, col = '#ef4444') {
+    combo = 1;
+    score = Math.max(0, score - ptsLoss);
+    adapt(false, false);
+    if (lvl <= 5) {
+      hitsInLvl = Math.max(0, hitsInLvl - 2); // штраф x2 на шкалу обучения
+    } else {
+      energy = Math.max(0, energy - energyLoss);
+      if (energy <= 0) {
+        showMsg('ЭНЕРГИЯ НА НУЛЕ!', '#ef4444');
+        updateHud();
+        setTimeout(() => finishRun(), 250);
+        return true;
+      }
+    }
+    showMsg(label, col);
+    updateHud();
+    return false;
   }
 
   function tap(swipeDir = null) {
-    if (!playing || lvlPauseT > 0 || !rings.length) return;
+    if (!playing || trackBreak || lvlPauseT > 0 || !rings.length) return;
     const targetR = Math.max(34, Math.min(W, H) * 0.105);
 
     const baseWin = getHitWin();
-    let best = null, minD = 9999, bestWin = baseWin;
+    let best = null, minD = 9999;
     rings.forEach(r => {
       const d = Math.abs(r.r - targetR);
-      if (d < minD) { minD = d; best = r; bestWin = baseWin * (r.winMult || 1); }
+      if (d < minD) { minD = d; best = r; }
     });
 
-    if (best && minD <= bestWin) {
+    if (best && minD <= baseWin) {
       if (best.trap) {
         if (best.hintTag === 'trap') tutState.seenTrap = false;
         rings.splice(rings.indexOf(best), 1);
-        combo = 1; score = Math.max(0, score - 25); hitsInLvl = Math.max(0, hitsInLvl - 1);
-        adapt(false, false);
-        showMsg('ЛОВУШКА! -25 ОЧ.', '#ef4444'); BeatFX.beep(120, 0.25, 'sawtooth'); updateHud();
+        BeatFX.beep(120, 0.25, 'sawtooth');
+        applyPenalty(50, 18, 'ЛОВУШКА! -50 ОЧ.', '#ef4444');
         return;
       }
 
       if (isRingZapping(best)) {
         rings.splice(rings.indexOf(best), 1);
-        combo = 1; score = Math.max(0, score - 25); shockT = 1.6;
-        adapt(false, false);
+        shockT = 1.6;
         BeatFX.spawnCrumble(cx, cy, targetR, '#fde047');
-        showMsg('УДАР ТОКОМ! -25 ОЧ.', '#fde047'); BeatFX.shockSound(); updateHud();
+        BeatFX.shockSound();
+        applyPenalty(50, 20, 'УДАР ТОКОМ! -50 ОЧ.', '#fde047');
         return;
       }
 
-      // Проверка свайпа для колец со стрелкой (21+ ур.)
       if (best.swipeDir) {
-        if (!swipeDir) {
+        if (!swipeDir || swipeDir !== best.swipeDir) {
           BeatFX.spawnCrumble(cx, cy, Math.max(20, best.r), best.col);
           rings.splice(rings.indexOf(best), 1);
-          combo = 1; hitsInLvl = Math.max(0, hitsInLvl - 1); adapt(false, false);
-          showMsg('НУЖЕН СВАЙП!', '#ef4444'); BeatFX.beep(140, 0.18); updateHud();
-          return;
-        }
-        if (swipeDir !== best.swipeDir) {
-          BeatFX.spawnCrumble(cx, cy, Math.max(20, best.r), best.col);
-          rings.splice(rings.indexOf(best), 1);
-          combo = 1; hitsInLvl = Math.max(0, hitsInLvl - 1); adapt(false, false);
-          showMsg('НЕ В ТУ СТОРОНУ!', '#ef4444'); BeatFX.beep(140, 0.18); updateHud();
+          BeatFX.beep(140, 0.18);
+          applyPenalty(20, 14, !swipeDir ? 'НУЖЕН СВАЙП! -20' : 'НЕ ТУДА! -20', '#ef4444');
           return;
         }
       }
 
-      const acc = Math.max(0, 1 - minD / bestWin);
+      const acc = Math.max(0, 1 - minD / baseWin);
       const perf = acc >= 0.72;
-      BeatFX.playNote();
+      BeatFX.playColorNote(best.col, perf);
 
-      if (lvl === 21 && best.swipeDir && tutState.swipeHits < 3) {
+      if (lvl > 5 && best.swipeDir && tutState.swipeHits < 3) {
         tutState.swipeHits++;
         BeatFX.spawnTextBurst(cx, cy - targetR - 36, best.col);
       }
@@ -359,16 +406,23 @@
 
       const pts = Math.round((10 + Math.round(acc * 22)) * combo);
       score += pts; combo = Math.min(8, combo + 1); adapt(true, perf);
-      hitsInLvl++;
       BeatFX.spawnHit(cx, cy, targetR, best.col, perf);
       rings.splice(rings.indexOf(best), 1);
 
-      if (hitsInLvl >= getLvlGoal()) {
-        triggerLevelTransition(lvl + 1);
+      if (lvl <= 5) {
+        hitsInLvl++;
+        if (hitsInLvl >= getLvlGoal()) {
+          triggerLevelTransition(lvl + 1);
+          return;
+        }
       } else {
-        showMsg((perf ? 'ИДЕАЛЬНО! +' : 'ТОЧНО +') + pts, best.col);
-        updateHud();
+        trackHits++;
+        energy = Math.min(100, energy + (perf ? 4.5 : 3.0));
+        if (trackHits % 25 === 0) activeMode = 1 + Math.floor(Math.random() * 5);
       }
+
+      showMsg((perf ? 'ИДЕАЛЬНО! +' : 'ТОЧНО +') + pts, best.col);
+      updateHud();
     } else {
       if (best) {
         if (best.hintTag === 'dbl') tutState.seenDbl = false;
@@ -376,8 +430,8 @@
         BeatFX.spawnCrumble(cx, cy, Math.max(20, best.r), best.col);
         rings.splice(rings.indexOf(best), 1);
       }
-      combo = 1; hitsInLvl = Math.max(0, hitsInLvl - 1); adapt(false, false);
-      showMsg('МИМО!', '#ef4444'); BeatFX.beep(150, 0.18); updateHud();
+      BeatFX.beep(150, 0.18);
+      applyPenalty(20, 14, 'МИМО! -20 ОЧ.', '#ef4444');
     }
   }
 
@@ -494,15 +548,38 @@
     } catch (e) {}
   }
 
+  function openTrackBreak() {
+    trackBreak = true;
+    rings.forEach(r => BeatFX.spawnHit(cx, cy, Math.max(24, r.r), r.col, true));
+    rings = [];
+    const bonus = Math.round(energy * 5);
+    score += bonus;
+    BeatFX.stopMusic();
+    BeatFX.beep(523.3, 0.16);
+    setTimeout(() => BeatFX.beep(659.2, 0.22), 110);
+    updateHud();
+
+    document.getElementById('brk-title').textContent = 'Трек ' + trackIdx + ' пройден!';
+    document.getElementById('brk-info').textContent = 'Остаток энергии ' + Math.round(energy) + '% · Бонус: +' + bonus + ' оч.';
+    document.getElementById('brk-score').textContent = score + ' оч.';
+    document.getElementById('btn-next-track').textContent = '▶ Продолжить (Трек ' + (trackIdx + 1) + ')';
+    document.getElementById('break-modal').classList.remove('hidden');
+  }
+
   function finishRun() {
     playing = false;
-    if (score > 0 || lvl > 1) {
+    trackBreak = false;
+    BeatFX.stopMusic();
+    document.getElementById('break-modal')?.classList.add('hidden');
+    const reachedLvl = trackIdx > 0 ? (5 + trackIdx) : lvl;
+    if (score > 0 || reachedLvl > 1) {
       if (score > save.best) save.best = score;
-      if (lvl > (save.bestLvl || 1)) save.bestLvl = lvl;
+      if (reachedLvl > (save.bestLvl || 1)) save.bestLvl = reachedLvl;
       saveState();
       syncLb(score);
     }
-    document.getElementById('m-title').textContent = 'Ур. ' + lvl + ' · ' + score + ' оч.';
+    const resLabel = trackIdx > 0 ? ('Трек ' + trackIdx) : ('Обуч. ' + lvl + '/5');
+    document.getElementById('m-title').textContent = resLabel + ' · ' + score + ' оч.';
     document.getElementById('btn-play').textContent = 'Играть снова';
     document.getElementById('modal').classList.remove('hidden');
     renderChartAndLb();
@@ -546,6 +623,8 @@
   });
   document.getElementById('btn-play').onclick = start;
   document.getElementById('btn-back').onclick = finishRun;
+  document.getElementById('btn-next-track').onclick = () => startNewTrack(trackIdx + 1);
+  document.getElementById('btn-break-finish').onclick = finishRun;
   document.getElementById('btn-portal').onclick = () => { location.href = '../index.html'; };
 
   document.getElementById('btn-share').onclick = () => {
@@ -631,8 +710,8 @@
 
     BeatFX.drawBg(ctx, W, H, cx, cy, dt, playing ? skill : 1.15);
 
-    // Красивые неоновые круги на фоне, пока открыто меню
-    if (!playing) {
+    // Красивые неоновые круги на фоне в меню и во время перерыва между треками
+    if (!playing || trackBreak) {
       spawnCd -= dt;
       if (spawnCd <= 0) {
         spawnCd = 0.35 + Math.random() * 0.55;
@@ -649,23 +728,32 @@
     }
 
     const win = getHitWin();
-    drawAim(targetR, win, false);
+    if (!trackBreak) drawAim(targetR, win, false);
 
-    if (playing && lvlPauseT <= 0) {
+    if (playing && !trackBreak && lvlPauseT <= 0) {
+      if (lvl > 5) {
+        trackTimeLeft -= dt;
+        updateHud();
+        if (trackTimeLeft <= 0) {
+          openTrackBreak();
+          ctx.restore();
+          return;
+        }
+      }
+
       spawnCd -= dt;
       if (spawnCd <= 0) {
         spawnRing();
         const spdScale = (getRingSpeed(1) / (112 * skill)) * Math.sqrt(skill);
-        const chaos = 0.52 + Math.random() * 0.95; // хаотичный ритм: от быстрых серий до пауз
-        spawnCd = Math.max(0.42, (0.95 * chaos) / spdScale);
+        const chaos = 0.55 + Math.random() * 0.90;
+        spawnCd = Math.max(0.45, (0.95 * chaos) / spdScale);
       }
 
       for (let i = rings.length - 1; i >= 0; i--) {
         const r = rings[i];
         r.r -= r.spd * dt;
         const rad = Math.max(1, r.r);
-        const rWin = win * (r.winMult || 1);
-        drawRingHalo(r, rad, rWin);
+        drawRingHalo(r, rad, win);
         if (isRingZapping(r)) BeatFX.drawRingLightning(ctx, cx, cy, rad);
 
         if (r.r < targetR - win) {
@@ -681,8 +769,8 @@
           if (r.hintTag === 'fast') tutState.seenFast = false;
           if (r.hintTag === 'zap') tutState.seenZap = false;
           BeatFX.spawnCrumble(cx, cy, rad, r.col);
-          combo = 1; hitsInLvl = Math.max(0, hitsInLvl - 1); adapt(false, false);
-          showMsg('ПРОПУСК!', '#ef4444'); BeatFX.beep(140, 0.18); updateHud();
+          BeatFX.beep(140, 0.18);
+          if (applyPenalty(20, 14, 'ПРОПУСК! -20 ОЧ.', '#ef4444')) break;
         }
       }
     }

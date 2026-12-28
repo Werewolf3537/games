@@ -1,7 +1,166 @@
 window.BeatFX = {
-  ac: null, beatIdx: 0, stars: [], bodies: [], fx: [], waves: [],
-  notes: [261.6, 329.6, 392.0, 523.3, 392.0, 329.6],
+  ac: null, masterGain: null, bgTimer: null,
+  stars: [], bodies: [], fx: [], waves: [],
   pCols: ['#38bdf8', '#a855f7', '#ec4899', '#f59e0b', '#10b981'],
+  track: null, stepIdx: 0,
+
+  scales: [
+    '0,2,3,5,7,8,10',   // Natural Minor
+    '0,2,3,5,7,9,10',   // Dorian (Synthwave)
+    '0,1,3,5,7,8,10',   // Phrygian (Dark Cyber)
+    '0,2,4,6,7,9,11',   // Lydian (Space)
+    '0,2,4,5,7,9,10',   // Mixolydian (Drive)
+    '0,3,5,7,10,12,15', // Minor Pentatonic
+    '0,2,3,7,8,12,14',  // Hirajoshi (Japan)
+    '0,1,5,7,10,12,13', // In-Sen (Neon Zen)
+    '0,3,5,6,7,10,12',  // Blues Cyber
+    '0,2,3,5,7,8,11',   // Harmonic Minor
+    '0,1,4,5,7,8,10',   // Hijaz (Oriental)
+    '0,2,4,7,9,12,14'   // Major Pentatonic
+  ].map(s => s.split(',').map(Number)),
+  progressions: [
+    '0,5,2,6',
+    '0,3,5,4',
+    '0,4,5,3',
+    '0,2,3,4',
+    '0,5,2,4',
+    '0,1,4,0'
+  ].map(s => s.split(',').map(Number)),
+
+  colVoices: {
+    '#38bdf8': { deg: 0, oct: 1, type: 'triangle', atk: 0.01, rel: 0.24, filt: 2400 }, // Голубой: чистый синт-колокол
+    '#10b981': { deg: 2, oct: 1, type: 'sine',     atk: 0.02, rel: 0.30, filt: 1800 }, // Зелёный: мягкий пэд
+    '#f59e0b': { deg: 4, oct: 0, type: 'sawtooth', atk: 0.01, rel: 0.22, filt: 950  }, // Оранжевый: тёплый бас-синт
+    '#a855f7': { deg: 5, oct: 1, type: 'triangle', atk: 0.01, rel: 0.26, filt: 2100 }, // Фиолетовый: арпеджио
+    '#ec4899': { deg: 0, oct: 2, type: 'sawtooth', atk: 0.01, rel: 0.20, filt: 2800 }, // Розовый: яркий лид
+    '#fde047': { deg: 4, oct: 2, type: 'square',   atk: 0.01, rel: 0.18, filt: 2200 }  // Жёлтый (ток): электро-импульс
+  },
+
+  ensureAudio() {
+    if (!this.ac) {
+      const C = window.AudioContext || window.webkitAudioContext;
+      if (C) {
+        this.ac = new C();
+        this.masterGain = this.ac.createGain();
+        this.masterGain.gain.value = 0.55;
+        this.masterGain.connect(this.ac.destination);
+      }
+    }
+    if (this.ac && this.ac.state !== 'running') this.ac.resume().catch(() => {});
+    return this.ac;
+  },
+
+  createTrack(bpm = 104, durationSec = 70) {
+    const rootMidi = 48 + Math.floor(Math.random() * 12); // C3..B3
+    const scale = this.scales[Math.floor(Math.random() * this.scales.length)];
+    const prog = this.progressions[Math.floor(Math.random() * this.progressions.length)];
+    const groove = Math.floor(Math.random() * 4); // 0: four-on-floor, 1: synthwave, 2: break, 3: pulse
+    this.track = { bpm, durationSec, rootMidi, scale, prog, groove };
+    this.stepIdx = 0;
+    return this.track;
+  },
+
+  startMusic(bpm = 104, durationSec = 70) {
+    this.stopMusic();
+    this.ensureAudio();
+    this.createTrack(bpm, durationSec);
+    const stepMs = Math.round((60 / bpm / 2) * 1000); // 8-е доли такта
+    this.bgTimer = setInterval(() => this.tickBeat(), stepMs);
+  },
+
+  stopMusic() {
+    if (this.bgTimer) { clearInterval(this.bgTimer); this.bgTimer = null; }
+  },
+
+  noteFreq(degOffset = 0, octaveShift = 0) {
+    const tr = this.track || this.createTrack();
+    const bar = Math.floor(this.stepIdx / 8) % tr.prog.length;
+    const chordRoot = tr.prog[bar];
+    const totalDeg = chordRoot + degOffset;
+    const oct = Math.floor(totalDeg / tr.scale.length) + octaveShift;
+    const idx = ((totalDeg % tr.scale.length) + tr.scale.length) % tr.scale.length;
+    const midi = tr.rootMidi + tr.scale[idx] + oct * 12;
+    return 440 * Math.pow(2, (midi - 69) / 12);
+  },
+
+  tickBeat() {
+    if (!this.ac || this.ac.state !== 'running' || !this.track) return;
+    const s = this.stepIdx++;
+    const beatInBar = s % 8;
+    const g = this.track.groove;
+
+    // Бочка (Kick)
+    const isKick = (beatInBar === 0 || beatInBar === 4) || (g === 2 && beatInBar === 6);
+    if (isKick) this.playKick();
+
+    // Хэт (Hi-hat)
+    const isHat = (g === 0 && beatInBar % 2 === 1) || (g === 1 && (beatInBar === 2 || beatInBar === 6)) || (g >= 2 && beatInBar % 2 === 0);
+    if (isHat) this.playHat();
+
+    // Пульсирующий бас в такт аккорду
+    if (beatInBar === 0 || beatInBar === 3 || beatInBar === 6) {
+      const f = this.noteFreq(0, -1);
+      this.synthTone(f, 0.14, 'sawtooth', 0.08, 360);
+    }
+  },
+
+  playKick() {
+    const ac = this.ensureAudio(); if (!ac) return;
+    const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(115, t);
+    o.frequency.exponentialRampToValueAtTime(38, t + 0.12);
+    g.gain.setValueAtTime(0.24, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+    o.connect(g); g.connect(this.masterGain);
+    o.start(t); o.stop(t + 0.15);
+  },
+
+  playHat() {
+    const ac = this.ensureAudio(); if (!ac) return;
+    const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
+    o.type = 'square';
+    o.frequency.setValueAtTime(6400 + Math.random() * 900, t);
+    g.gain.setValueAtTime(0.025, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.04);
+    o.connect(g); g.connect(this.masterGain);
+    o.start(t); o.stop(t + 0.045);
+  },
+
+  synthTone(freq, dur = 0.22, type = 'triangle', vol = 0.22, cutoff = 2200) {
+    const ac = this.ensureAudio(); if (!ac) return;
+    const t = ac.currentTime;
+    const o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t);
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(cutoff, t);
+    f.frequency.exponentialRampToValueAtTime(Math.max(180, cutoff * 0.35), t + dur);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(f); f.connect(g); g.connect(this.masterGain);
+    o.start(t); o.stop(t + dur + 0.02);
+  },
+
+  beep(freq, dur = 0.13, type = 'triangle') {
+    this.synthTone(freq, dur, type, 0.20, 2000);
+  },
+
+  shockSound() {
+    this.synthTone(95, 0.32, 'sawtooth', 0.26, 900);
+    setTimeout(() => this.synthTone(65, 0.28, 'square', 0.22, 600), 60);
+  },
+
+  playColorNote(col, perf = false) {
+    const v = this.colVoices[col] || this.colVoices['#38bdf8'];
+    const extraDeg = perf ? 2 : 0; // при идеальном попадании берём гармоническую терцию сверху
+    const freq = this.noteFreq(v.deg + extraDeg, v.oct);
+    this.synthTone(freq, v.rel, v.type, perf ? 0.28 : 0.22, v.filt);
+    if (perf) {
+      setTimeout(() => this.synthTone(this.noteFreq(v.deg + 4, v.oct), 0.18, 'sine', 0.12, 2600), 45);
+    }
+  },
 
   initSpace(W, H) {
     const mob = W <= 768;
@@ -27,22 +186,7 @@ window.BeatFX = {
     };
   },
 
-  beep(freq, dur = 0.13, type = 'triangle') {
-    if (!this.ac) { const C = window.AudioContext || window.webkitAudioContext; if (C) this.ac = new C(); }
-    if (!this.ac) return;
-    if (this.ac.state !== 'running') this.ac.resume().catch(() => {});
-    const o = this.ac.createOscillator(), g = this.ac.createGain(), t = this.ac.currentTime;
-    o.type = type; o.frequency.setValueAtTime(freq, t);
-    g.gain.setValueAtTime(0.22, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    o.connect(g); g.connect(this.ac.destination); o.start(t); o.stop(t + dur);
-  },
-
-  shockSound() {
-    this.beep(95, 0.32, 'sawtooth');
-    setTimeout(() => this.beep(65, 0.28, 'square'), 60);
-  },
-
-  playNote() { this.beep(this.notes[this.beatIdx++ % this.notes.length]); },
+  playNote() { this.playColorNote('#38bdf8', false); },
 
   spawnHit(x, y, r, col, perf) {
     this.flash = { x, y, r: r * (perf ? 2.1 : 1.65), col, a: perf ? 0.85 : 0.65 };
