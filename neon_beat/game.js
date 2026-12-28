@@ -8,9 +8,10 @@
   let cx = 0, cy = 0, tx = 0, ty = 0;
   let lvlPauseT = 0, introQueue = [], shockT = 0, activeMode = 1;
   let trackIdx = 0, trackTimeLeft = 0, trackTotalTime = 70, energy = 50, trackHits = 0, trackBreak = false;
+  let selectedLvl = 1, aimAlert = { text: '', col: '#ef4444', t: 0 };
   let tutState = { lvl1Hits: 0, seenDbl: false, seenFast: false, seenTrap: false, zapHits: 0, swipeHits: 0 };
   const swipeDirs = ['up', 'down', 'left', 'right'];
-  let ptrDown = null;
+  let ptrDown = null, hoverSwipe = null;
 
   const wa = window.WebApp;
   function lockSheet() {
@@ -64,6 +65,7 @@
   }
   applyMaxUser();
   saveState();
+  selectedLvl = Math.max(1, save.bestLvl || 1);
   let onlineTop = [];
 
   function getPlayBounds() {
@@ -183,10 +185,13 @@
       }
     }
 
-    // Свайпы подключаются начиная с 3-го полноценного трека (после разминки)
-    if (lvl > 5 && trackIdx >= 3 && !ring.trap && !ring.hasZap && ring.hits === 1) {
-      if (Math.random() < Math.min(0.45, 0.22 + trackIdx * 0.03)) {
+    // Свайпы только одиночные и с разрывом: не генерируем, если на экране ещё летит другое (особенно двойное) кольцо
+    const prevRing = rings.at(-1);
+    const hasClearGap = !prevRing || (prevRing.hits === 1 && prevRing.r <= targetR + getHitWin() * 0.35);
+    if (lvl > 5 && hasClearGap && !ring.trap && !ring.hasZap && ring.hits === 1) {
+      if (Math.random() < Math.min(0.42, 0.24 + trackIdx * 0.02)) {
         ring.swipeDir = swipeDirs[Math.floor(Math.random() * swipeDirs.length)];
+        ring.spd = getRingSpeed(0.82);
         ring.col = cols[Math.floor(Math.random() * cols.length)];
       }
     }
@@ -262,6 +267,9 @@
     spawnCd = 0.25;
     activeMode = 1 + Math.floor(Math.random() * 5);
 
+    const reached = 5 + trackIdx;
+    if (reached > (save.bestLvl || 1)) { save.bestLvl = reached; selectedLvl = reached; saveState(); }
+
     const bpm = Math.round(104 * Math.pow(1.03, trackIdx - 1));
     BeatFX.startMusic(bpm, trackTotalTime);
 
@@ -271,6 +279,7 @@
   }
 
   function triggerLevelTransition(nextLvl) {
+    if (nextLvl > (save.bestLvl || 1)) { save.bestLvl = nextLvl; selectedLvl = nextLvl; saveState(); }
     if (nextLvl > 5) {
       startNewTrack(1);
       return;
@@ -284,9 +293,6 @@
 
     introQueue = buildLevelIntro(lvl);
     lvlPauseT = introQueue.reduce((sum, step) => sum + step.t, 0);
-
-    BeatFX.beep(523.3, 0.16);
-    setTimeout(() => BeatFX.beep(659.2, 0.2), 110);
     updateHud();
   }
 
@@ -306,20 +312,28 @@
     saveState();
 
     lockSheet();
-    score = 0; combo = 1; lvl = 1; activeMode = 1; hitsInLvl = 0; rings = [];
-    trackIdx = 0; trackTimeLeft = 0; energy = 50; trackHits = 0; trackBreak = false;
-    document.getElementById('break-modal')?.classList.add('hidden');
+    const startFrom = Math.max(1, Math.min(save.bestLvl || 1, selectedLvl || 1));
+    score = 0; combo = 1; hitsInLvl = 0; rings = [];
     BeatFX.fx = []; BeatFX.waves = []; spawnCd = 0.25; skill = 1.0; streak = 0; msgT = 0;
-    shockT = 0;
+    shockT = 0; aimAlert.t = 0;
     tutState = { lvl1Hits: 0, seenDbl: false, seenFast: false, seenTrap: false, zapHits: 0, swipeHits: 0 };
-    introQueue = buildLevelIntro(1);
-    lvlPauseT = introQueue.reduce((sum, step) => sum + step.t, 0);
+    document.getElementById('break-modal')?.classList.add('hidden');
 
     const b = getPlayBounds();
     cx = W / 2; cy = (b.minY + b.maxY) / 2; pickTargetPos(); playing = true;
     document.getElementById('modal').classList.add('hidden');
-    BeatFX.startMusic(98, 120);
-    updateHud();
+
+    if (startFrom > 5) {
+      startNewTrack(startFrom - 5);
+    } else {
+      lvl = startFrom;
+      activeMode = lvl;
+      trackIdx = 0; trackTimeLeft = 0; energy = 50; trackHits = 0; trackBreak = false;
+      introQueue = buildLevelIntro(lvl);
+      lvlPauseT = introQueue.reduce((sum, step) => sum + step.t, 0);
+      BeatFX.startMusic(98, 120);
+      updateHud();
+    }
   }
 
   let lastHudKey = '';
@@ -387,7 +401,8 @@
       if (best.trap) {
         if (best.hintTag === 'trap') tutState.seenTrap = false;
         rings.splice(rings.indexOf(best), 1);
-        BeatFX.beep(120, 0.25, 'sawtooth');
+        BeatFX.beep(120, 0.26, 'sawtooth');
+        aimAlert = { text: 'ЛОВУШКА!', col: '#ef4444', t: 1.1 };
         applyPenalty(50, 18, 'ЛОВУШКА! -50 ОЧ.', '#ef4444');
         return;
       }
@@ -397,6 +412,7 @@
         shockT = 1.6;
         BeatFX.spawnCrumble(cx, cy, targetR, '#fde047');
         BeatFX.shockSound();
+        aimAlert = { text: 'УДАР ТОКОМ!', col: '#fde047', t: 1.1 };
         applyPenalty(50, 20, 'УДАР ТОКОМ! -50 ОЧ.', '#fde047');
         return;
       }
@@ -405,7 +421,7 @@
         if (!swipeDir || swipeDir !== best.swipeDir) {
           BeatFX.spawnCrumble(cx, cy, Math.max(20, best.r), best.col);
           rings.splice(rings.indexOf(best), 1);
-          BeatFX.beep(140, 0.18);
+          aimAlert = { text: !swipeDir ? 'НУЖЕН СВАЙП!' : 'НЕ В ТУ СТОРОНУ!', col: '#ef4444', t: 0.95 };
           applyPenalty(20, 14, !swipeDir ? 'НУЖЕН СВАЙП! -20' : 'НЕ ТУДА! -20', '#ef4444');
           return;
         }
@@ -413,7 +429,6 @@
 
       const acc = Math.max(0, 1 - minD / baseWin);
       const perf = acc >= 0.72;
-      BeatFX.playColorNote(best.col, perf);
 
       if (lvl > 5 && best.swipeDir && tutState.swipeHits < 3) {
         tutState.swipeHits++;
@@ -459,7 +474,6 @@
         BeatFX.spawnCrumble(cx, cy, Math.max(20, best.r), best.col);
         rings.splice(rings.indexOf(best), 1);
       }
-      BeatFX.beep(150, 0.18);
       applyPenalty(20, 14, 'МИМО! -20 ОЧ.', '#ef4444');
     }
   }
@@ -495,19 +509,22 @@
     ctx.restore();
 
     const f = rings.at(0);
-    if (playing && f && f.swipeDir && f.r <= targetR + win * 1.45 && f.r >= targetR - win) {
-      const fade = Math.min(1, (targetR + win * 1.45 - f.r) / (win * 0.45));
+    if (playing && f && f.swipeDir && f.r <= targetR + win * 2.4 && f.r >= targetR - win) {
+      const fade = Math.min(1, (targetR + win * 2.4 - f.r) / (win * 0.55));
       BeatFX.drawSwipeArrow(ctx, cx, cy, targetR, f.swipeDir, f.col, fade);
     }
   }
 
   function getActiveTutorialHint(targetR, win) {
-    if (lvlPauseT > 0 || (lvl > 5 && lvl !== 21) || !rings.length) return null;
+    if (aimAlert.t > 0) {
+      return { text: aimAlert.text, col: aimAlert.col, sway: true };
+    }
+    if (lvlPauseT > 0 || lvl > 5 || !rings.length) return null;
     const f = rings.at(0);
-    if (f.r < targetR - win) return null; // кольцо уже прошло через прицел — сразу гасим подсказку
+    if (f.r < targetR - win) return null;
 
-    if (lvl === 21 && tutState.swipeHits < 3) {
-      const showArrow = f.swipeDir && f.r <= targetR + win * 1.45;
+    if (lvl > 5 && tutState.swipeHits < 3) {
+      const showArrow = f.swipeDir && f.r <= targetR + win * 2.4;
       return showArrow ? { text: 'СВАЙПАЙ ПО СТРЕЛКЕ!', col: '#10b981', sway: false } : null;
     }
     const inZone = Math.abs(f.r - targetR) <= win;
@@ -535,9 +552,34 @@
     return null;
   }
 
+  function renderLevelGrid() {
+    const grid = document.getElementById('lvl-grid');
+    if (!grid) return;
+    const maxUnlocked = Math.max(1, save.bestLvl || 1);
+    if (selectedLvl > maxUnlocked) selectedLvl = maxUnlocked;
+    const endLvl = Math.max(6, maxUnlocked);
+    const startLvl = Math.max(1, endLvl - 5);
+
+    let html = '';
+    for (let i = startLvl; i <= endLvl; i++) {
+      const locked = i > maxUnlocked;
+      const active = i === selectedLvl;
+      const label = i <= 5 ? `Обуч. ${i}` : `Трек ${i - 5}`;
+      html += `<button type="button" class="lvl-btn${active ? ' active' : ''}" data-lvl="${i}" ${locked ? 'disabled style="opacity:0.4;cursor:not-allowed;"' : ''}>${locked ? '🔒 ' : ''}${label}</button>`;
+    }
+    grid.innerHTML = html;
+    grid.querySelectorAll('.lvl-btn:not([disabled])').forEach(btn => {
+      btn.onclick = () => {
+        selectedLvl = parseInt(btn.dataset.lvl, 10) || 1;
+        renderLevelGrid();
+      };
+    });
+  }
+
   function renderChartAndLb() {
     const bLvl = Math.max(1, save.bestLvl || 1);
-    document.getElementById('best-val').textContent = 'Ур. ' + bLvl + ' · ' + save.best + ' оч.';
+    document.getElementById('best-val').textContent = (bLvl <= 5 ? 'Обуч. ' + bLvl + '/5' : 'Трек ' + (bLvl - 5)) + ' · ' + save.best + ' оч.';
+    renderLevelGrid();
 
     const map = new Map();
     onlineTop.forEach(p => {
@@ -614,9 +656,13 @@
     BeatFX.stopMusic();
     document.getElementById('break-modal')?.classList.add('hidden');
     const reachedLvl = trackIdx > 0 ? (5 + trackIdx) : lvl;
+    if (reachedLvl > (save.bestLvl || 1)) {
+      save.bestLvl = reachedLvl;
+      selectedLvl = reachedLvl;
+      saveState();
+    }
     if (score > 0) {
       if (score > save.best) save.best = score;
-      if (reachedLvl > (save.bestLvl || 1)) save.bestLvl = reachedLvl;
       saveState();
       syncLb(score);
     }
@@ -645,19 +691,42 @@
   cvs.addEventListener('pointerdown', e => {
     e.preventDefault();
     lockSheet();
+    if (cvs.setPointerCapture) { try { cvs.setPointerCapture(e.pointerId); } catch (err) {} }
     ptrDown = { x: e.clientX, y: e.clientY, swiped: false };
   });
   cvs.addEventListener('pointermove', e => {
-    if (!ptrDown || ptrDown.swiped || !playing) return;
-    const dx = e.clientX - ptrDown.x;
-    const dy = e.clientY - ptrDown.y;
-    if (Math.hypot(dx, dy) >= 24) {
-      ptrDown.swiped = true;
-      const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
-      tap(dir);
+    if (!playing || trackBreak || lvlPauseT > 0) return;
+    // 1. Свайп с зажатой кнопкой мыши или пальцем
+    if (ptrDown && !ptrDown.swiped) {
+      const dx = e.clientX - ptrDown.x;
+      const dy = e.clientY - ptrDown.y;
+      if (Math.hypot(dx, dy) >= 22) {
+        ptrDown.swiped = true;
+        const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+        tap(dir);
+      }
+      return;
+    }
+    // 2. На ПК: если активна стрелка в зоне прицела, срабатывает также взмах курсором мыши без зажатия
+    const frontRing = rings.find(r => !r.trap);
+    if (e.pointerType === 'mouse' && frontRing && frontRing.swipeDir) {
+      const targetR = Math.max(34, Math.min(W, H) * 0.105);
+      if (Math.abs(frontRing.r - targetR) <= getHitWin()) {
+        if (!hoverSwipe) { hoverSwipe = { x: e.clientX, y: e.clientY }; return; }
+        const dx = e.clientX - hoverSwipe.x;
+        const dy = e.clientY - hoverSwipe.y;
+        if (Math.hypot(dx, dy) >= 28) {
+          hoverSwipe = null;
+          const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+          tap(dir);
+        }
+      } else {
+        hoverSwipe = null;
+      }
     }
   });
   cvs.addEventListener('pointerup', e => {
+    if (cvs.releasePointerCapture) { try { cvs.releasePointerCapture(e.pointerId); } catch (err) {} }
     if (!ptrDown) return;
     const wasSwiped = ptrDown.swiped;
     ptrDown = null;
@@ -786,9 +855,12 @@
       spawnCd -= dt;
       if (spawnCd <= 0) {
         spawnRing();
-        const spdScale = (getRingSpeed(1) / (112 * skill)) * Math.sqrt(skill);
-        const chaos = 0.55 + Math.random() * 0.90;
-        spawnCd = Math.max(0.45, (0.95 * chaos) / spdScale);
+        const bpm = BeatFX.track?.bpm || 104;
+        const beatSec = 60 / bpm; // длина 1 удара музыки в секундах
+        const lastR = rings.at(-1);
+        const mult = lastR?.swipeDir ? 1.5 : (lastR?.hits > 1 ? 1.65 : 1.0);
+        const beatsStep = (lastR?.swipeDir || lastR?.hits > 1 ? 2 : (Math.random() < 0.35 ? 1 : 2)) * mult;
+        spawnCd = Math.max(0.55, beatSec * beatsStep);
       }
 
       for (let i = rings.length - 1; i >= 0; i--) {
@@ -811,7 +883,6 @@
           if (r.hintTag === 'fast') tutState.seenFast = false;
           if (r.hintTag === 'zap') tutState.seenZap = false;
           BeatFX.spawnCrumble(cx, cy, rad, r.col);
-          BeatFX.beep(140, 0.18);
           if (applyPenalty(20, 14, 'ПРОПУСК! -20 ОЧ.', '#ef4444')) break;
         }
       }
@@ -819,6 +890,7 @@
 
     BeatFX.drawParticles(ctx, dt);
 
+    if (aimAlert.t > 0) aimAlert.t = Math.max(0, aimAlert.t - dt);
     if (playing) {
       const hint = getActiveTutorialHint(targetR, win);
       if (hint) BeatFX.drawAimHint(ctx, cx, cy, targetR, hint.text, hint.col, hint.sway);

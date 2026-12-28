@@ -419,17 +419,39 @@ window.BeatFX = {
     ctx.scale(sc, sc);
     ctx.textAlign = 'center';
 
-    const fSize = banner.size || 40;
+    const isMob = W <= 768;
+    const fSize = Math.round((banner.size || 40) * (isMob ? 0.78 : 1));
     ctx.font = `900 ${fSize}px system-ui, sans-serif`;
-    ctx.lineWidth = 8;
+    ctx.lineWidth = isMob ? 6 : 8;
     ctx.strokeStyle = '#070b14';
-    ctx.strokeText(banner.text, 0, 0);
-    if (innerWidth > 768) {
+    if (!isMob) {
       ctx.shadowColor = banner.col || '#ffffff';
       ctx.shadowBlur = 22;
     }
     ctx.fillStyle = banner.col || '#ffffff';
-    ctx.fillText(banner.text, 0, 0);
+
+    const maxW = W - 36;
+    const words = String(banner.text).split(' ');
+    const lines = [];
+    let cur = '';
+    for (const w of words) {
+      const test = cur ? (cur + ' ' + w) : w;
+      if (ctx.measureText(test).width > maxW && cur) {
+        lines.push(cur);
+        cur = w;
+      } else {
+        cur = test;
+      }
+    }
+    if (cur) lines.push(cur);
+
+    const lh = fSize * 1.18;
+    const startY = -((lines.length - 1) * lh) / 2;
+    lines.forEach((line, idx) => {
+      const y = startY + idx * lh;
+      ctx.strokeText(line, 0, y);
+      ctx.fillText(line, 0, y);
+    });
     ctx.restore();
   },
 
