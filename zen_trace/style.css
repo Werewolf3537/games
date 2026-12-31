@@ -1,0 +1,57 @@
+/* База и защита от свайпа вниз */
+* { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+html, body { position: fixed; inset: 0; width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none; background: #0b1120; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; touch-action: none; }
+#ios-scroll-trap { position: fixed; inset: 0; overflow-y: scroll; -webkit-overflow-scrolling: touch; overscroll-behavior: none; z-index: 0; opacity: 0; pointer-events: none; }
+#ios-scroll-spacer { height: calc(100% + 4px); }
+.hidden { display: none !important; }
+
+/* Слои Canvas */
+#canvas-wrap { position: fixed; inset: 0; z-index: 1; }
+#canvas-wrap canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+#bg-c { z-index: 1; }
+#top-c { z-index: 2; }
+#fx-c { z-index: 3; pointer-events: none; }
+
+/* Верхний HUD и шкала чистоты */
+#hud { position: fixed; top: 12px; left: 14px; right: 14px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; pointer-events: none; z-index: 4; }
+  .box { order: 1; background: rgba(15, 23, 42, 0.82); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,0.14); padding: 8px 12px; border-radius: 12px; font-weight: 700; font-size: 13px; white-space: nowrap; }
+  .box b { color: #38bdf8; font-variant-numeric: tabular-nums; }
+  #bar-wrap { order: 2; position: relative; flex: 1; max-width: 260px; height: 34px; background: rgba(15, 23, 42, 0.86); border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 12px; overflow: hidden; }
+    #bar-fill { position: relative; height: 100%; width: 0%; background: linear-gradient(90deg, #0284c7, #38bdf8); transition: width 0.2s ease, background 0.3s; }
+    #bar-fill.done { background: linear-gradient(90deg, #059669, #10b981); }
+    #bar-txt { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800; letter-spacing: 0.5px; text-shadow: 0 1px 3px rgba(0,0,0,0.75); }
+  .hud-actions { order: 2; display: flex; gap: 6px; pointer-events: auto; }
+  .hud-actions button { background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,0.16); color: #fff; padding: 8px 11px; border-radius: 10px; font-weight: 700; font-size: 13px; cursor: pointer; }
+  .hud-actions button:active { transform: scale(0.95); }
+
+@media (max-width: 768px) {
+  .hud-actions { order: 2; }
+  #bar-wrap { order: 3; flex: 1 1 100%; max-width: 100%; height: 32px; }
+}
+
+/* Подсказки на экране */
+#hint { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(15, 23, 42, 0.72); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,0.14); color: #f8fafc; padding: 12px 20px; border-radius: 999px; font-size: 14px; font-weight: 600; pointer-events: none; z-index: 4; transition: opacity 0.35s; text-align: center; }
+#btn-radar { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: rgba(15, 23, 42, 0.88); border: 1px solid #38bdf8; color: #38bdf8; padding: 10px 18px; border-radius: 999px; font-size: 13px; font-weight: 700; cursor: pointer; z-index: 4; box-shadow: 0 8px 24px rgba(0,0,0,0.45); }
+
+/* Модальные окна */
+#modal, #fb-modal, #done-modal { position: fixed; inset: 0; background: rgba(11, 17, 32, 0.52); display: flex; align-items: center; justify-content: center; padding: 14px; z-index: 6; overflow: hidden; overscroll-behavior: none; touch-action: none; }
+#done-modal { background: rgba(11, 17, 32, 0.25); }
+.break-card { background: rgba(24, 34, 54, 0.72); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .card { width: 100%; max-width: 360px; max-height: 92vh; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; background: rgba(24, 34, 54, 0.84); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid rgba(56, 189, 248, 0.28); border-radius: 18px; padding: 16px; text-align: center; box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55); }
+    .top-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+    .card h1 { font-size: 20px; color: #38bdf8; }
+    .pill-btn { background: #0f172a; border: 1px solid rgba(255,255,255,0.15); color: #cbd5e1; padding: 6px 10px; border-radius: 9px; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .card p { font-size: 12.5px; color: #94a3b8; margin-bottom: 12px; line-height: 1.4; }
+    .best-line { background: #0f172a; border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 8px 12px; margin-bottom: 10px; font-size: 13px; color: #94a3b8; }
+      .best-line b { color: #38bdf8; }
+    .lvl-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 12px; }
+    .lvl-btn { background: #0f172a; border: 1px solid rgba(255,255,255,0.14); color: #cbd5e1; border-radius: 10px; padding: 10px 4px; font-size: 12.5px; font-weight: 700; cursor: pointer; transition: 0.15s; }
+    .lvl-btn.active { background: rgba(56, 189, 248, 0.22); border-color: #38bdf8; color: #ffffff; box-shadow: 0 0 10px rgba(56, 189, 248, 0.35); }
+    .card textarea, .card input {
+      width: 100%; background: #0f172a; border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 10px; padding: 10px; color: #f8fafc; font-size: 13px; margin-bottom: 8px; resize: none;
+    }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .btn { width: 100%; padding: 11px; border-radius: 12px; border: none; background: #3b82f6; color: #fff; font-weight: 700; font-size: 14px; cursor: pointer; margin-bottom: 8px; }
+    .btn.sec { background: #334155; font-size: 13px; }
+    .btn.fb { background: rgba(15, 23, 42, 0.6); border: 1px dashed rgba(255,255,255,0.2); color: #94a3b8; font-size: 12px; font-weight: 600; margin-bottom: 0; }

@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <title>Zen Trace — Идеальный след</title>
+  <script>
+    (function() {
+      var s = document.createElement('script');
+      s.src = ['https:/', 'st.max.ru', 'js', 'max-web-app.js'].join('/');
+      document.head.appendChild(s);
+    })();
+  </script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="ios-scroll-trap"><div id="ios-scroll-spacer"></div></div>
+
+  <div id="hud">
+    <div class="box"><span id="mode-lbl">❄️ Снег</span> · <b id="pct-val">0.0%</b></div>
+    <div id="bar-wrap"><div id="bar-fill"></div><span id="bar-txt">ЧИСТОТА 0.0%</span></div>
+    <div class="hud-actions">
+      <button id="btn-sound" title="Звук">🔊</button>
+      <button id="btn-reset" title="Заново">↻</button>
+      <button id="btn-back">Меню</button>
+    </div>
+  </div>
+
+  <div id="canvas-wrap">
+    <canvas id="bg-c"></canvas>
+    <canvas id="top-c"></canvas>
+    <canvas id="fx-c"></canvas>
+  </div>
+
+  <div id="hint" class="hidden">Проведи пальцем, чтобы навести порядок</div>
+  <button id="btn-radar" class="hidden">🔍 Подсветить остатки</button>
+
+  <div id="modal">
+    <div class="card">
+      <div class="top-row">
+        <h1 id="m-title">Zen Trace</h1>
+        <button class="pill-btn" id="btn-portal">← Портал</button>
+      </div>
+      <p>Медитативный антистресс для перфекционистов. Наведи идеальный порядок без спешки и таймеров.</p>
+
+      <div class="lvl-grid" id="mode-grid">
+        <button type="button" class="lvl-btn active" data-mode="snow">❄️ Снег</button>
+        <button type="button" class="lvl-btn" data-mode="sand">🪨 Сад</button>
+        <button type="button" class="lvl-btn" data-mode="frost">🪟 Иней</button>
+      </div>
+
+      <div class="best-line">Идеальных уборок (99%+): <b id="best-val">0</b></div>
+      <button class="btn" id="btn-play">Начать уборку</button>
+      <button class="btn sec" id="btn-share">✨ Поделиться с другом</button>
+      <button class="btn fb" id="btn-open-fb">💬 Написать разработчику отзыв / идею</button>
+    </div>
+  </div>
+
+  <div id="done-modal" class="hidden">
+    <div class="card break-card">
+      <h1 id="done-title">Идеально! 100%</h1>
+      <p id="done-info">Ни одной лишней пылинки. Настоящий дзен.</p>
+      <button class="btn" id="btn-again">↻ Насыпать заново</button>
+      <button class="btn sec" id="btn-next-mode">Сменить стихию</button>
+    </div>
+  </div>
+
+  <div id="fb-modal" class="hidden">
+    <div class="card">
+      <h1>Обратная связь</h1>
+      <p>Напишите отзыв, идею или сообщение об ошибке (придёт автору):</p>
+      <textarea id="fb-text" rows="4" maxlength="400" placeholder="Ваш текст..."></textarea>
+      <input id="fb-contact" type="text" maxlength="50" placeholder="Ваш @ник для ответа (необязательно)">
+      <div class="row-2">
+        <button class="btn" id="fb-send">Отправить</button>
+        <button class="btn sec" id="fb-close">Отмена</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="fx.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
